@@ -3,10 +3,10 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation } from '@tanstack/react-query'
-import { CheckCircle2, Mail } from 'lucide-react'
-import { AuthLayout } from '@/components/auth/AuthLayout'
+import { CheckCircle2, LogIn } from 'lucide-react'
+import { startWorkspaceReveal } from '@/components/shared/WorkspaceReveal'
 import { Button } from '@/components/ui/Button'
-import { Field, Input } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Field'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 import { api, isMockApi } from '@/services/api'
 import { useAuth } from '@/store/auth'
@@ -18,20 +18,21 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-type LoginState = { from?: string; passwordReset?: boolean } | null
+type LoginState = { passwordReset?: boolean } | null
 
 export function LoginPage() {
   const session = useAuth((s) => s.session)
   const setSession = useAuth((s) => s.setSession)
   const navigate = useNavigate()
   const state = useLocation().state as LoginState
-  const from = state?.from ?? '/app'
 
   const login = useMutation({
     mutationFn: (v: FormValues) => api.login(v.email, v.password),
     onSuccess: (s) => {
-      setSession(s)
-      navigate(from, { replace: true })
+      startWorkspaceReveal(() => {
+        setSession(s)
+        navigate('/app', { replace: true })
+      })
     },
   })
 
@@ -49,40 +50,67 @@ export function LoginPage() {
   if (session) return <Navigate to="/app" replace />
 
   return (
-    <AuthLayout title="Sign in to APAY" subtitle="For the HR department only.">
-      {state?.passwordReset && (
-        <p className="mb-5 flex items-center gap-2 rounded-xl bg-success-50 px-4 py-3 text-sm font-medium text-success">
-          <CheckCircle2 className="size-4 shrink-0" /> Your password was changed. Sign in with the new one.
-        </p>
-      )}
-      <form onSubmit={handleSubmit((v) => login.mutate(v))} className="space-y-4">
-        <Field label="Work email" error={errors.email?.message}>
-          <div className="relative">
-            <Mail className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
-            <Input type="email" autoComplete="username" autoFocus placeholder="you@aznar.com" className="pl-10" {...register('email')} />
+    <>
+      <h1 className="text-[clamp(1.45rem,2.8dvh,1.75rem)] font-semibold tracking-tight text-navy">Sign In</h1>
+
+      <div className="mt-[clamp(1rem,2.4dvh,1.5rem)]">
+        {state?.passwordReset && (
+          <p className="mb-4 flex items-center gap-2 rounded-2xl bg-success-50 px-4 py-2.5 text-xs font-medium text-success">
+            <CheckCircle2 className="size-4 shrink-0" /> Your password was changed. Sign in with the new one.
+          </p>
+        )}
+
+        <form onSubmit={handleSubmit((v) => login.mutate(v))} className="space-y-3">
+          <div>
+            <Input
+              type="email"
+              aria-label="Work email"
+              autoComplete="username"
+              autoFocus
+              placeholder="Work email"
+              className="h-11 rounded-full border-line bg-surface px-4.5 text-sm shadow-none focus:border-primary"
+              {...register('email')}
+            />
+            {errors.email && <p className="mt-1 pl-4 text-xs font-medium text-danger">{errors.email.message}</p>}
           </div>
-        </Field>
-        <div>
-          <Field label="Password" error={errors.password?.message}>
-            <PasswordInput autoComplete="current-password" placeholder="Enter your password" {...register('password')} />
-          </Field>
-          <div className="mt-1.5 flex justify-end">
-            <Link to="/forgot-password" state={{ email }} className="text-sm font-semibold text-primary hover:underline">
+
+          <div>
+            <PasswordInput
+              hideLeadingIcon
+              aria-label="Password"
+              autoComplete="current-password"
+              placeholder="Password"
+              className="h-11 rounded-full border-line bg-surface px-4.5 text-sm shadow-none focus:border-primary"
+              {...register('password')}
+            />
+            {errors.password && <p className="mt-1 pl-4 text-xs font-medium text-danger">{errors.password.message}</p>}
+          </div>
+
+          <div className="pt-0.5 pl-3">
+            <Link to="/forgot-password" state={{ email }} className="text-xs font-semibold text-primary transition-colors hover:underline">
               Forgot password?
             </Link>
           </div>
-        </div>
 
-        {login.isError && <p className="text-sm font-medium text-danger">{login.error.message}</p>}
-        <Button type="submit" size="lg" className="w-full" disabled={login.isPending}>
-          {login.isPending ? 'Signing in…' : 'Sign in'}
-        </Button>
-      </form>
-      {isMockApi && (
-        <p className="mt-6 rounded-xl bg-primary-50 p-3 text-center text-xs text-primary">
-          Demo mode: any email and password works. In production only HR accounts can sign in.
-        </p>
-      )}
-    </AuthLayout>
+          {login.isError && <p className="pl-3 text-xs font-medium text-danger">{login.error.message}</p>}
+
+          <Button
+            type="submit"
+            size="lg"
+            disabled={login.isPending}
+            className="mt-1.5 h-11 w-full rounded-full bg-gradient-to-r from-[#1557e0] via-[#1f6bf5] to-[#0ea5e9] text-sm font-semibold text-white shadow-[0_14px_30px_-10px_rgba(21,87,224,0.58)] hover:brightness-105"
+          >
+            <LogIn className="size-4" aria-hidden />
+            <span>{login.isPending ? 'Signing in…' : 'Sign In'}</span>
+          </Button>
+        </form>
+
+        {isMockApi && (
+          <p className="mt-5 rounded-2xl bg-primary-50 px-3.5 py-2.5 text-center text-[11px] text-primary">
+            Demo mode: any email and password works.
+          </p>
+        )}
+      </div>
+    </>
   )
 }

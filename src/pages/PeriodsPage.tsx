@@ -1,43 +1,52 @@
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { ColumnDef } from '@tanstack/react-table'
-import { PageHeader } from '@/components/ui/Misc'
-import { DataTable } from '@/components/ui/DataTable'
-import { PeriodStatusBadge } from '@/components/shared/StatusBadges'
 import { usePeriods } from '@/services/queries'
-import type { PayrollPeriod } from '@/services/types'
-import { formatDate, formatPeso } from '@/lib/format'
-
-const money = (key: keyof PayrollPeriod, header: string): ColumnDef<PayrollPeriod> => ({
-  accessorFn: (p) => Number(p[key]),
-  id: key,
-  header,
-  meta: { align: 'right' },
-  cell: ({ row }) => (row.original.headcount ? formatPeso(row.original[key] as string) : <span className="text-muted">—</span>),
-})
-
-const columns: ColumnDef<PayrollPeriod>[] = [
-  { accessorKey: 'label', header: 'Cut-off', cell: ({ row }) => <span className="font-semibold text-navy">{row.original.label}</span> },
-  { accessorKey: 'payDate', header: 'Pay date', cell: ({ getValue }) => formatDate(getValue<string>()) },
-  { accessorKey: 'status', header: 'Status', cell: ({ row }) => <PeriodStatusBadge status={row.original.status} /> },
-  { accessorKey: 'headcount', header: 'Employees', meta: { align: 'right' } },
-  money('gross', 'Gross'),
-  money('deductions', 'Deductions'),
-  money('net', 'Net pay'),
-]
+import { PeriodCards } from '@/features/periods/PeriodCards'
+import type { PeriodStatus } from '@/services/types'
 
 export function PeriodsPage() {
   const { data, isLoading } = usePeriods()
   const navigate = useNavigate()
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<PeriodStatus | 'all'>('all')
+  const [year, setYear] = useState('all')
+
+  const all = data ?? []
+  const years = useMemo(() => [...new Set(all.map((p) => p.payDate.slice(0, 4)))].sort((a, b) => b.localeCompare(a)), [all])
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return all
+      .filter((p) => {
+        if (status !== 'all' && p.status !== status) return false
+        if (year !== 'all' && !p.payDate.startsWith(year)) return false
+        if (q && !`${p.label} ${p.payDate} ${p.status}`.toLowerCase().includes(q)) return false
+        return true
+      })
+      .sort((a, b) => b.start.localeCompare(a.start))
+  }, [all, search, status, year])
+
   return (
-    <>
-      <PageHeader eyebrow="Payroll" title="Payroll Periods" description="Semi-monthly cut-offs. Open one to compute, review, approve and release." />
-      <DataTable
-        data={data}
-        columns={columns}
+    <div className="space-y-3.5">
+      <div>
+        <p className="text-[10.5px] font-bold tracking-wider text-muted uppercase">Payroll</p>
+        <h1 className="mt-0.5 text-xl font-bold tracking-tight text-navy sm:text-[22px] lg:text-2xl">Payroll Periods</h1>
+        <p className="mt-0.5 text-xs text-muted">Semi-monthly cut-offs. Open a period to compute, review, approve and release payslips to AZONE.</p>
+      </div>
+
+      <PeriodCards
+        all={all}
+        shown={shown}
         loading={isLoading}
-        searchPlaceholder="Search cut-offs…"
-        onRowClick={(p) => navigate(`/app/periods/${p.id}`)}
+        search={search}
+        setSearch={setSearch}
+        status={status}
+        setStatus={setStatus}
+        year={year}
+        setYear={setYear}
+        years={years}
+        onOpen={(p) => navigate(`/app/periods/${p.id}`)}
       />
-    </>
+    </div>
   )
 }

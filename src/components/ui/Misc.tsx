@@ -39,18 +39,18 @@ export type Crumb = { label: ReactNode; to?: string }
 export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: string }) {
   return (
     <nav aria-label="Breadcrumb" className={cn('min-w-0', className)}>
-      <ol className="flex items-center gap-2.5 text-[15px] font-bold">
+      <ol className="flex items-center gap-2 text-[13.5px] font-bold">
         {items.map((c, i) => {
           const last = i === items.length - 1
           return (
             <Fragment key={i}>
               {i > 0 && (
                 <li aria-hidden className="text-muted">
-                  <ChevronRight className="size-4" strokeWidth={3} />
+                  <ChevronRight className="size-3.5" strokeWidth={3} />
                 </li>
               )}
-              <li className="flex min-w-0 items-baseline gap-2">
-                {i === 0 && <HomeIcon className="h-[15px] w-[17px] shrink-0 self-baseline text-primary" />}
+              <li className="flex min-w-0 items-baseline gap-1.5">
+                {i === 0 && <HomeIcon className="h-[13px] w-[15px] shrink-0 self-baseline text-primary" />}
                 {last || !c.to ? (
                   <span aria-current={last ? 'page' : undefined} className={cn('truncate', last ? 'text-primary' : 'text-navy')}>
                     {c.label}

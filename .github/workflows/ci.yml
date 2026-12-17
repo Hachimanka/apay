@@ -1,0 +1,38 @@
+# Checks every pull request and every push to `dev` before it can reach
+# production. Vercel still does the actual dev deploy on its own.
+name: CI
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [dev]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # Development-mode build: no secrets needed, just proves it compiles.
+      - name: Build
+        run: npm run build:dev
+        env:
+          VITE_APP_ENV: development

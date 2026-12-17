@@ -125,6 +125,12 @@ export const httpApi: ApayApi = {
     input.id
       ? request(`/apay/announcements/${input.id}`, { method: 'PUT', body: json(input) })
       : request('/apay/announcements', { method: 'POST', body: json(input) }),
+  deleteAnnouncement: (id) => request(`/apay/announcements/${id}`, { method: 'DELETE' }),
+  listAnnouncementComments: (id) => request(`/apay/announcements/${id}/comments`),
+  addAnnouncementComment: (id, body) =>
+    request(`/apay/announcements/${id}/comments`, { method: 'POST', body: json({ body }) }),
+  deleteAnnouncementComment: (id, commentId) =>
+    request(`/apay/announcements/${id}/comments/${commentId}`, { method: 'DELETE' }),
 
   listHolidays: () => request('/apay/holidays'),
   saveHoliday: (input, originalDate) =>

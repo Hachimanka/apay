@@ -1,12 +1,27 @@
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import type { ColumnDef } from '@tanstack/react-table'
-import { Calculator, CheckCircle2, Download, RotateCcw, Send, ShieldCheck, Undo2 } from 'lucide-react'
-import { Card } from '@/components/ui/Card'
+import {
+  Calculator,
+  Calendar,
+  CheckCircle2,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  RotateCcw,
+  Search,
+  Send,
+  ShieldCheck,
+  Undo2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react'
+import { Avatar } from '@/components/ui/Avatar'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { DataTable } from '@/components/ui/DataTable'
-import { Skeleton } from '@/components/ui/Misc'
+import { EmptyState, Skeleton } from '@/components/ui/Misc'
+import { Pagination } from '@/components/ui/Pagination'
 import { PayrollStepper } from '@/components/shared/PayrollStepper'
 import { PeriodStatusBadge } from '@/components/shared/StatusBadges'
 import { PayslipView } from '@/components/shared/PayslipView'
@@ -14,7 +29,7 @@ import { PresentDays } from '@/components/shared/PresentDays'
 import { PayslipEmails, ResendPayslipButton } from '@/features/payroll/PayslipEmails'
 import { PayEntries } from '@/features/payroll/PayEntries'
 import { useAttendance, useComputePayroll, usePayrollLines, usePeriod, useSetPeriodStatus } from '@/services/queries'
-import type { AttendanceRow, PayrollLine, PeriodStatus } from '@/services/types'
+import type { PayrollLine, PeriodStatus } from '@/services/types'
 import { useAuth } from '@/store/auth'
 import { useDetailCrumb } from '@/store/breadcrumb'
 import { can } from '@/lib/permissions'
@@ -23,68 +38,8 @@ import { formatDate, formatPeso } from '@/lib/format'
 import { sum } from '@/lib/payroll'
 import { cn } from '@/lib/cn'
 
-const peso = (key: keyof PayrollLine, header: string): ColumnDef<PayrollLine> => ({
-  id: key,
-  header,
-  accessorFn: (l) => Number(l[key]),
-  meta: { align: 'right' },
-  cell: ({ row }) => formatPeso(row.original[key] as string),
-})
-
-const registerColumns: ColumnDef<PayrollLine>[] = [
-  {
-    accessorKey: 'name',
-    header: 'Employee',
-    cell: ({ row }) => (
-      <span>
-        <span className="block font-semibold text-navy">{row.original.name}</span>
-        <span className="block text-xs text-muted">{row.original.employeeNo}</span>
-      </span>
-    ),
-  },
-  peso('basicPay', 'Basic'),
-  {
-    id: 'premiums',
-    header: 'Holiday / Night',
-    meta: { align: 'right' },
-    accessorFn: (l) => Number(l.holidayPay ?? 0) + Number(l.nightDiffPay ?? 0),
-    cell: ({ row }) => formatPeso(sum([row.original.holidayPay ?? '0', row.original.nightDiffPay ?? '0'])),
-  },
-  peso('overtimePay', 'Overtime'),
-  peso('allowances', 'Allowances'),
-  {
-    id: 'lessTime',
-    header: 'Absent / Late',
-    meta: { align: 'right' },
-    accessorFn: (l) => Number(l.absencesDeduction) + Number(l.lateDeduction),
-    cell: ({ row }) => formatPeso(sum([row.original.absencesDeduction, row.original.lateDeduction])),
-  },
-  peso('grossPay', 'Gross'),
-  peso('sss', 'SSS'),
-  peso('philhealth', 'PhilHealth'),
-  peso('pagibig', 'Pag-IBIG'),
-  peso('withholdingTax', 'Tax'),
-  peso('otherDeductions', 'Loans/Other'),
-  { ...peso('netPay', 'Net pay'), cell: ({ row }) => <b className="text-navy">{formatPeso(row.original.netPay)}</b> },
-]
-
-const attendanceColumns: ColumnDef<AttendanceRow>[] = [
-  { accessorKey: 'name', header: 'Employee', cell: ({ row }) => <span className="font-semibold text-navy">{row.original.name}</span> },
-  { accessorKey: 'department', header: 'Department' },
-  {
-    accessorKey: 'daysPresent',
-    header: 'Present',
-    meta: { align: 'right' },
-    cell: ({ row }) => <PresentDays row={row.original} />,
-  },
-  { accessorKey: 'absentDays', header: 'Absent', meta: { align: 'right' } },
-  { accessorKey: 'lateMinutes', header: 'Late (min)', meta: { align: 'right' } },
-  { accessorKey: 'overtimeHours', header: 'OT (hrs)', meta: { align: 'right' } },
-  { accessorKey: 'paidLeaveDays', header: 'Paid leave', meta: { align: 'right' } },
-  { accessorKey: 'unpaidLeaveDays', header: 'Unpaid leave', meta: { align: 'right' } },
-]
-
 type Confirm = { status: PeriodStatus; title: string; description: string; cta: string } | null
+const PAGE_SIZE = 20
 
 export function PeriodDetailPage() {
   const { id = '' } = useParams()
@@ -95,6 +50,8 @@ export function PeriodDetailPage() {
   const compute = useComputePayroll()
   const setStatus = useSetPeriodStatus()
   const [tab, setTab] = useState<'register' | 'attendance'>('register')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [preview, setPreview] = useState<PayrollLine | null>(null)
 
@@ -110,19 +67,76 @@ export function PeriodDetailPage() {
     return { basicPay: total('basicPay'), grossPay: total('grossPay'), totalDeductions: total('totalDeductions'), netPay: total('netPay') }
   }, [lines.data])
 
+  const filteredLines = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const list = lines.data ?? []
+    return q ? list.filter((l) => `${l.name} ${l.employeeNo} ${l.department}`.toLowerCase().includes(q)) : list
+  }, [lines.data, search])
+
+  const filteredAttendance = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const list = attendance.data ?? []
+    return q ? list.filter((a) => `${a.name} ${a.employeeNo} ${a.department}`.toLowerCase().includes(q)) : list
+  }, [attendance.data, search])
+
+  const activeCount = activeTab === 'register' ? filteredLines.length : filteredAttendance.length
+  const totalPages = Math.max(1, Math.ceil(activeCount / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const visibleLines = useMemo(() => filteredLines.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [filteredLines, safePage])
+  const visibleAttendance = useMemo(
+    () => filteredAttendance.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE),
+    [filteredAttendance, safePage],
+  )
+
   if (period.isError) return <p className="text-muted">Payroll period not found.</p>
-  if (!p) return <Skeleton className="h-96" />
+
+  if (!p) {
+    return (
+      <div className="space-y-3.5" aria-label="Loading payroll period">
+        <div className="card space-y-4 p-5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-48" />
+              <Skeleton className="h-3.5 w-36" />
+            </div>
+            <Skeleton className="h-9 w-36 rounded-xl" />
+          </div>
+          <Skeleton className="h-16 w-full rounded-xl" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-12 w-full rounded-xl" />
+            ))}
+          </div>
+        </div>
+        <Skeleton className="h-24 w-full rounded-2xl" />
+        <div className="card space-y-2.5 p-4">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   const actions = (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {(p.status === 'draft' || p.status === 'computed') && can(role, 'payroll.process') && (
-        <Button variant={p.status === 'draft' ? 'primary' : 'outline'} disabled={compute.isPending} onClick={() => compute.mutate(p.id)}>
-          {p.status === 'draft' ? <Calculator className="size-4" /> : <RotateCcw className="size-4" />}
+        <Button
+          size="sm"
+          className="h-9 px-3.5 text-xs sm:text-[13px]"
+          variant={p.status === 'draft' ? 'primary' : 'outline'}
+          disabled={compute.isPending}
+          onClick={() => compute.mutate(p.id)}
+        >
+          {p.status === 'draft' ? <Calculator className="size-3.5" /> : <RotateCcw className="size-3.5" />}
           {compute.isPending ? 'Computing…' : p.status === 'draft' ? 'Compute payroll' : 'Recompute'}
         </Button>
       )}
       {p.status === 'computed' && can(role, 'payroll.process') && (
         <Button
+          size="sm"
+          className="h-9 px-3.5 text-xs sm:text-[13px]"
           onClick={() =>
             setConfirm({
               status: 'review',
@@ -132,16 +146,23 @@ export function PeriodDetailPage() {
             })
           }
         >
-          <Send className="size-4" /> Submit for review
+          <Send className="size-3.5" /> Submit for review
         </Button>
       )}
       {p.status === 'review' && (can(role, 'payroll.approve') || can(role, 'payroll.process')) && (
-        <Button variant="outline" onClick={() => setStatus.mutate({ periodId: p.id, status: 'computed' })}>
-          <Undo2 className="size-4" /> Return for changes
+        <Button
+          size="sm"
+          className="h-9 px-3.5 text-xs sm:text-[13px]"
+          variant="outline"
+          onClick={() => setStatus.mutate({ periodId: p.id, status: 'computed' })}
+        >
+          <Undo2 className="size-3.5" /> Return for changes
         </Button>
       )}
       {p.status === 'review' && can(role, 'payroll.approve') && (
         <Button
+          size="sm"
+          className="h-9 px-3.5 text-xs sm:text-[13px]"
           onClick={() =>
             setConfirm({
               status: 'approved',
@@ -151,26 +172,31 @@ export function PeriodDetailPage() {
             })
           }
         >
-          <ShieldCheck className="size-4" /> Approve
+          <ShieldCheck className="size-3.5" /> Approve
         </Button>
       )}
       {p.status === 'approved' && can(role, 'payroll.release') && (
         <Button
+          size="sm"
+          className="h-9 px-3.5 text-xs sm:text-[13px]"
           onClick={() =>
             setConfirm({
               status: 'released',
               title: 'Release payroll?',
-              description: 'Payslips will be published to every employee’s AZONE app and the bank file becomes final. If payslip emails are on (Settings), each employee is emailed a link to their payslip — never the amounts.',
+              description:
+                'Payslips will be published to every employee’s AZONE app and the bank file becomes final. If payslip emails are on (Settings), each employee is emailed a link to their payslip — never the amounts.',
               cta: 'Release to AZONE',
             })
           }
         >
-          <CheckCircle2 className="size-4" /> Release to AZONE
+          <CheckCircle2 className="size-3.5" /> Release to AZONE
         </Button>
       )}
       {hasLines && (
         <Button
+          size="sm"
           variant="soft"
+          className="h-9 px-3 text-xs"
           onClick={() =>
             downloadCsv(
               `payroll-register-${p.end}.csv`,
@@ -197,82 +223,377 @@ export function PeriodDetailPage() {
             )
           }
         >
-          <Download className="size-4" /> Export register
+          <Download className="size-3.5" /> Export CSV
         </Button>
       )}
     </div>
   )
 
   return (
-    <>
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-muted uppercase">Payroll period</p>
-          <h1 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            {p.label} <PeriodStatusBadge status={p.status} />
-          </h1>
-          <p className="mt-1.5 text-sm text-muted">
-            Pay date {formatDate(p.payDate, 'MMMM d, yyyy')}
-            {p.approvedBy && ` · Approved by ${p.approvedBy}`}
-          </p>
+    <div className="space-y-3.5">
+      {/* Unified Payroll Command Card: Header + Actions + Stepper + 4-Stat Hairline Strip */}
+      <div className="card overflow-hidden">
+        <div className="flex flex-col gap-3 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <p className="text-[10.5px] font-bold tracking-wider text-muted uppercase">Payroll period</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-bold tracking-tight text-navy sm:text-[22px] lg:text-2xl">{p.label}</h1>
+              <PeriodStatusBadge status={p.status} />
+            </div>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="size-3" /> Pay date {formatDate(p.payDate, 'MMMM d, yyyy')}
+              </span>
+              {p.approvedBy && <span>· Approved by {p.approvedBy}</span>}
+            </p>
+          </div>
+          {actions}
         </div>
-        {actions}
+
+        {/* Stepper band */}
+        <div className="border-y border-line bg-bg/55 px-4 py-3 sm:px-5">
+          <PayrollStepper status={p.status} />
+        </div>
+
+        {/* 4-Stat Hairline Strip */}
+        <div className="grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="px-4 py-3">
+            <p className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-wider text-muted uppercase">
+              <Users className="size-3.5 text-ink" /> Employees
+            </p>
+            <p className="mt-0.5 text-lg font-bold text-navy tabular-nums sm:text-xl">{p.headcount || attendance.data?.length || '—'}</p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[10.5px] font-bold tracking-wider text-muted uppercase">Gross pay</p>
+            <p className="mt-0.5 text-lg font-bold text-navy tabular-nums sm:text-xl">{hasLines ? formatPeso(totals.grossPay) : '—'}</p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[10.5px] font-bold tracking-wider text-muted uppercase">Deductions</p>
+            <p className="mt-0.5 text-lg font-bold text-danger tabular-nums sm:text-xl">{hasLines ? formatPeso(totals.totalDeductions) : '—'}</p>
+          </div>
+          <div className="bg-primary-50/45 px-4 py-3">
+            <p className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-wider text-primary uppercase">
+              <Wallet className="size-3.5" /> Net pay
+            </p>
+            <p className="mt-0.5 text-lg font-bold text-primary tabular-nums sm:text-xl">{hasLines ? formatPeso(totals.netPay) : '—'}</p>
+          </div>
+        </div>
       </div>
 
-      {error && <p className="mb-4 rounded-xl bg-danger-50 px-4 py-3 text-sm font-medium text-danger">{error.message}</p>}
-
-      <Card className="p-5 sm:p-6">
-        <PayrollStepper status={p.status} />
-      </Card>
-
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        {[
-          ['Employees', String(p.headcount || attendance.data?.length || '—')],
-          ['Gross pay', hasLines ? formatPeso(totals.grossPay) : '—'],
-          ['Deductions', hasLines ? formatPeso(totals.totalDeductions) : '—'],
-          ['Net pay', hasLines ? formatPeso(totals.netPay) : '—'],
-        ].map(([label, value], i) => (
-          <Card key={label} className={cn('p-5', i === 3 && 'border-primary-200 bg-primary-50')}>
-            <p className="text-sm text-muted">{label}</p>
-            <p className={cn('mt-1 text-xl font-bold sm:text-2xl', i === 3 ? 'text-primary' : 'text-navy')}>{value}</p>
-          </Card>
-        ))}
-      </div>
+      {error && <p className="rounded-xl bg-danger-50 px-4 py-2.5 text-xs font-medium text-danger">{error.message}</p>}
 
       {p.status === 'released' && <PayslipEmails periodId={p.id} canSend={can(role, 'payroll.release')} />}
+
       <PayEntries
         periodId={p.id}
         editable={(p.status === 'draft' || p.status === 'computed') && can(role, 'payroll.process')}
         isDecember={p.end.endsWith('-12-31')}
       />
 
-      <div className="mt-6 mb-3 flex gap-1 rounded-xl bg-surface p-1 shadow-card sm:inline-flex">
-        {(['register', 'attendance'] as const).map((t) => (
-          <button
-            key={t}
-            disabled={t === 'register' && !hasLines}
-            onClick={() => setTab(t)}
-            className={cn(
-              'flex-1 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition disabled:opacity-40',
-              activeTab === t ? 'bg-primary text-white' : 'text-ink hover:bg-primary-50 hover:text-primary',
+      {/* Unified Register & Attendance Card — ZERO sideways scroll */}
+      <div className="card overflow-hidden">
+        <div className="flex flex-col gap-2.5 border-b border-line p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <div className="inline-flex rounded-xl border border-line bg-bg p-0.5">
+            {(['register', 'attendance'] as const).map((t) => {
+              const disabled = t === 'register' && !hasLines
+              const count = t === 'register' ? (lines.data?.length ?? 0) : (attendance.data?.length ?? 0)
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    setTab(t)
+                    setPage(0)
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition disabled:opacity-40',
+                    activeTab === t ? 'bg-surface text-primary shadow-xs' : 'text-muted hover:text-navy',
+                  )}
+                >
+                  <span>{t === 'register' ? 'Payroll register' : 'Attendance input'}</span>
+                  <span className="rounded-full bg-bg px-1.5 py-0.5 text-[10px] leading-none font-bold text-muted tabular-nums">{count}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <label className="relative block sm:w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" />
+            <input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(0)
+              }}
+              placeholder="Search employee, ID or dept…"
+              className="h-9 w-full rounded-xl border border-line bg-bg pr-7 pl-8 text-xs text-navy placeholder:text-muted/70 focus:border-primary focus:bg-surface focus:ring-3 focus:ring-primary-100 focus:outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('')
+                  setPage(0)
+                }}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1 text-muted hover:text-navy"
+              >
+                <X className="size-3.5" />
+              </button>
             )}
-          >
-            {t === 'register' ? 'Payroll register' : 'Attendance input'}
-          </button>
-        ))}
+          </label>
+        </div>
+
+        {/* TAB 1: PAYROLL REGISTER */}
+        {activeTab === 'register' ? (
+          <>
+            {/* Desktop (lg+) 7-column zero-overflow register table */}
+            <div className="hidden lg:block">
+              <table className="w-full table-fixed text-xs xl:text-[13px]">
+                <thead className="bg-bg/70 text-[10.5px] font-bold tracking-wider text-muted uppercase">
+                  <tr>
+                    <th className="w-[24%] py-2.5 pr-2 pl-4 text-left">Employee</th>
+                    <th className="w-[12%] px-2 py-2.5 text-right">Basic</th>
+                    <th className="w-[13%] px-2 py-2.5 text-right" title="Overtime, holiday, night diff, allowances & bonuses">
+                      Add-ons
+                    </th>
+                    <th className="w-[12%] px-2 py-2.5 text-right" title="Absences + late deductions">
+                      Less time
+                    </th>
+                    <th className="w-[13%] px-2 py-2.5 text-right">Gross</th>
+                    <th className="w-[12%] px-2 py-2.5 text-right" title="SSS, PhilHealth, Pag-IBIG, Tax & Loans">
+                      Deductions
+                    </th>
+                    <th className="w-[14%] py-2.5 pr-4 pl-2 text-right">Net pay</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {lines.isLoading &&
+                    Array.from({ length: 6 }, (_, i) => (
+                      <tr key={i}>
+                        <td colSpan={7} className="px-4 py-2.5">
+                          <Skeleton className="h-8 w-full" />
+                        </td>
+                      </tr>
+                    ))}
+                  {!lines.isLoading &&
+                    visibleLines.map((l) => {
+                      const addons = sum([l.holidayPay ?? '0', l.nightDiffPay ?? '0', l.overtimePay, l.allowances, l.extraEarnings ?? '0'])
+                      const lessTime = sum([l.absencesDeduction, l.lateDeduction])
+                      const govAndOther = sum([l.sss, l.philhealth, l.pagibig, l.withholdingTax, l.otherDeductions])
+                      return (
+                        <tr key={l.employeeId} onClick={() => setPreview(l)} className="group cursor-pointer transition-colors hover:bg-primary-50/45">
+                          <td className="py-2.5 pr-2 pl-4">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <Avatar name={l.name} className="size-8 shrink-0 text-[11px]" />
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-navy group-hover:text-primary">{l.name}</p>
+                                <p className="truncate text-[11px] text-muted">
+                                  {l.employeeNo} · {l.department}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-2 py-2.5 text-right text-ink tabular-nums">{formatPeso(l.basicPay)}</td>
+                          <td className="px-2 py-2.5 text-right tabular-nums">
+                            {Number(addons) > 0 ? <span className="font-medium text-success">+{formatPeso(addons)}</span> : <span className="text-muted">—</span>}
+                          </td>
+                          <td className="px-2 py-2.5 text-right tabular-nums">
+                            {Number(lessTime) > 0 ? <span className="font-medium text-danger">−{formatPeso(lessTime)}</span> : <span className="text-muted">—</span>}
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-semibold text-navy tabular-nums">{formatPeso(l.grossPay)}</td>
+                          <td className="px-2 py-2.5 text-right text-danger/90 tabular-nums">
+                            {Number(govAndOther) > 0 ? `−${formatPeso(govAndOther)}` : <span className="text-muted">—</span>}
+                          </td>
+                          <td className="py-2.5 pr-4 pl-2 text-right tabular-nums">
+                            <span className="inline-flex items-center gap-1 font-bold text-primary">
+                              {formatPeso(l.netPay)}
+                              <ChevronRight className="size-3.5 text-muted/40 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  {!lines.isLoading && visibleLines.length === 0 && (
+                    <tr>
+                      <td colSpan={7}>
+                        <EmptyState icon={FileSpreadsheet} title="No matching payroll lines" description="Try clearing your search filter." />
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile & Tablet (<1024px) register cards */}
+            <div className="p-3 lg:hidden">
+              {lines.isLoading ? (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {Array.from({ length: 4 }, (_, i) => (
+                    <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+                  ))}
+                </div>
+              ) : visibleLines.length === 0 ? (
+                <EmptyState icon={FileSpreadsheet} title="No matching payroll lines" description="Try clearing your search filter." />
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {visibleLines.map((l) => (
+                    <button
+                      key={l.employeeId}
+                      type="button"
+                      onClick={() => setPreview(l)}
+                      className="rounded-2xl border border-line bg-bg/55 p-3 text-left transition hover:border-primary-200 hover:bg-surface"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar name={l.name} className="size-8 shrink-0 text-[11px]" />
+                          <div className="min-w-0">
+                            <p className="truncate text-[13px] font-bold text-navy">{l.name}</p>
+                            <p className="truncate text-[11px] text-muted">{l.employeeNo}</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="size-4 text-muted/50" />
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl bg-surface p-2 text-[11px] tabular-nums">
+                        <div>
+                          <p className="text-[9.5px] font-semibold text-muted uppercase">Gross</p>
+                          <p className="truncate font-semibold text-ink">{formatPeso(l.grossPay)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9.5px] font-semibold text-muted uppercase">Deduct</p>
+                          <p className="truncate font-semibold text-danger">{formatPeso(l.totalDeductions)}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[9.5px] font-semibold text-muted uppercase">Net</p>
+                          <p className="truncate font-bold text-primary">{formatPeso(l.netPay)}</p>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          /* TAB 2: ATTENDANCE INPUT (zero sideways scroll) */
+          <>
+            <div className="hidden lg:block">
+              <table className="w-full table-fixed text-xs xl:text-[13px]">
+                <thead className="bg-bg/70 text-[10.5px] font-bold tracking-wider text-muted uppercase">
+                  <tr>
+                    <th className="w-[30%] py-2.5 pr-2 pl-4 text-left">Employee</th>
+                    <th className="w-[20%] px-2 py-2.5 text-right">Present</th>
+                    <th className="w-[10%] px-2 py-2.5 text-right">Absent</th>
+                    <th className="w-[10%] px-2 py-2.5 text-right">Late</th>
+                    <th className="w-[10%] px-2 py-2.5 text-right">OT</th>
+                    <th className="w-[10%] px-2 py-2.5 text-right">Paid lv</th>
+                    <th className="w-[10%] py-2.5 pr-4 pl-2 text-right">Unpaid lv</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {attendance.isLoading &&
+                    Array.from({ length: 6 }, (_, i) => (
+                      <tr key={i}>
+                        <td colSpan={7} className="px-4 py-2.5">
+                          <Skeleton className="h-8 w-full" />
+                        </td>
+                      </tr>
+                    ))}
+                  {!attendance.isLoading &&
+                    visibleAttendance.map((r) => (
+                      <tr key={r.employeeId} className="hover:bg-primary-50/35">
+                        <td className="py-2.5 pr-2 pl-4">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <Avatar name={r.name} className="size-8 shrink-0 text-[11px]" />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-navy">{r.name}</p>
+                              <p className="truncate text-[11px] text-muted">
+                                {r.employeeNo} · {r.department}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-2 py-2.5 text-right tabular-nums">
+                          <PresentDays row={r} />
+                        </td>
+                        <td className="px-2 py-2.5 text-right tabular-nums">
+                          {r.absentDays ? <Badge size="sm" tone="danger">{r.absentDays}</Badge> : <span className="text-muted">0</span>}
+                        </td>
+                        <td className="px-2 py-2.5 text-right tabular-nums">
+                          {r.lateMinutes ? <Badge size="sm" tone="warning">{r.lateMinutes}m</Badge> : <span className="text-muted">0</span>}
+                        </td>
+                        <td className="px-2 py-2.5 text-right tabular-nums">
+                          {r.overtimeHours ? <span className="font-semibold text-primary">{r.overtimeHours}h</span> : <span className="text-muted">0</span>}
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-ink tabular-nums">{r.paidLeaveDays || <span className="text-muted">0</span>}</td>
+                        <td className="py-2.5 pr-4 pl-2 text-right text-ink tabular-nums">
+                          {r.unpaidLeaveDays || <span className="text-muted">0</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  {!attendance.isLoading && visibleAttendance.length === 0 && (
+                    <tr>
+                      <td colSpan={7}>
+                        <EmptyState icon={Users} title="No attendance records" description="Try clearing your search filter." />
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="p-3 lg:hidden">
+              {attendance.isLoading ? (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {Array.from({ length: 4 }, (_, i) => (
+                    <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+                  ))}
+                </div>
+              ) : visibleAttendance.length === 0 ? (
+                <EmptyState icon={Users} title="No attendance records" description="Try clearing your search filter." />
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {visibleAttendance.map((r) => (
+                    <div key={r.employeeId} className="rounded-2xl border border-line bg-bg/55 p-3">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={r.name} className="size-8 shrink-0 text-[11px]" />
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-bold text-navy">{r.name}</p>
+                          <p className="truncate text-[11px] text-muted">
+                            {r.employeeNo} · {r.department}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl bg-surface p-2 text-center text-[11px] tabular-nums">
+                        <div>
+                          <p className="text-[9.5px] font-semibold text-muted uppercase">Present</p>
+                          <p className="font-bold text-navy">
+                            {r.daysPresent}/{r.workingDays}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[9.5px] font-semibold text-muted uppercase">Absent</p>
+                          <p className={cn('font-bold', r.absentDays ? 'text-danger' : 'text-muted')}>{r.absentDays}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9.5px] font-semibold text-muted uppercase">Late / OT</p>
+                          <p className="font-semibold text-ink">
+                            {r.lateMinutes}m / {r.overtimeHours}h
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
-      {activeTab === 'register' ? (
-        <DataTable
-          data={lines.data}
-          columns={registerColumns}
-          loading={lines.isLoading}
-          searchPlaceholder="Search employee…"
-          onRowClick={setPreview}
-        />
-      ) : (
-        <DataTable data={attendance.data} columns={attendanceColumns} loading={attendance.isLoading} searchPlaceholder="Search employee…" />
-      )}
+      {/* Centered pagination (20 per page) */}
+      <Pagination page={safePage} pageSize={PAGE_SIZE} totalItems={activeCount} onPageChange={setPage} />
 
       <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)} title={confirm?.title ?? ''} description={confirm?.description}>
         <div className="flex gap-3">
@@ -293,6 +614,6 @@ export function PeriodDetailPage() {
         {preview && <PayslipView line={preview} period={p} />}
         {preview && p.status === 'released' && can(role, 'payroll.release') && <ResendPayslipButton periodId={p.id} employeeId={preview.employeeId} />}
       </Dialog>
-    </>
+    </div>
   )
 }

@@ -2,9 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, Check } from 'lucide-react'
-import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/Button'
-import { Field } from '@/components/ui/Field'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 import { api } from '@/services/api'
 import { meetsPasswordRules, passwordRules } from '@/lib/passwordRules'
@@ -23,23 +21,29 @@ export function ResetPasswordPage() {
     onSuccess: () => navigate('/login', { replace: true, state: { passwordReset: true } }),
   })
 
-  const back = { to: '/login', label: 'Back to sign in' }
-
-  if (!token)
+  if (!token) {
     return (
-      <AuthLayout title="Link not valid" subtitle="This page needs the link from your reset email." back={back}>
-        <Link to="/forgot-password" className="font-semibold text-primary hover:underline">
-          Request a new reset link
-        </Link>
-      </AuthLayout>
+      <>
+        <h1 className="text-[clamp(1.65rem,3.2dvh,2.05rem)] font-semibold tracking-tight text-navy">Link not valid</h1>
+        <p className="mt-1.5 text-xs text-muted sm:text-sm">This page needs the link from your reset email.</p>
+        <div className="mt-6">
+          <Link to="/forgot-password" className="text-sm font-semibold text-primary hover:underline">
+            Request a new reset link
+          </Link>
+        </div>
+      </>
     )
+  }
 
   const mismatch = touched && confirm !== password ? 'Passwords don’t match' : undefined
   const weak = touched && !meetsPasswordRules(password) ? 'Choose a password that meets every rule below' : undefined
   const expired = reset.isError && /invalid or has expired/i.test(reset.error.message)
 
   return (
-    <AuthLayout title="Choose a new password" subtitle="You’ll use it the next time you sign in to APAY." back={back}>
+    <>
+      <h1 className="text-[clamp(1.45rem,2.8dvh,1.75rem)] font-semibold tracking-tight text-navy">New password</h1>
+      <p className="mt-1.5 text-xs text-muted sm:text-sm">You’ll use it the next time you sign in to APAY.</p>
+
       <form
         noValidate
         onSubmit={(e) => {
@@ -47,41 +51,48 @@ export function ResetPasswordPage() {
           setTouched(true)
           if (meetsPasswordRules(password) && confirm === password) reset.mutate()
         }}
-        className="space-y-4"
+        className="mt-[clamp(1rem,2.4dvh,1.5rem)] space-y-3"
       >
         <div>
-          <Field label="New password" error={weak}>
-            <PasswordInput
-              autoComplete="new-password"
-              autoFocus
-              placeholder="Enter a new password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-          <ul className="mt-2 space-y-0.5" aria-label="Password requirements">
+          <PasswordInput
+            hideLeadingIcon
+            aria-label="New password"
+            autoComplete="new-password"
+            autoFocus
+            placeholder="New password"
+            className="h-10.5 rounded-full border-line bg-surface px-4.5 text-sm shadow-none focus:border-primary"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {weak && <p className="mt-1 pl-4 text-xs font-medium text-danger">{weak}</p>}
+          <ul className="mt-2 space-y-0.5 pl-3" aria-label="Password requirements">
             {passwordRules.map((r) => {
               const met = r.test(password)
               return (
-                <li key={r.label} className={cn('flex items-center gap-1.5 text-xs font-medium', met ? 'text-success' : 'text-muted')}>
-                  {met ? <Check className="size-3.5" /> : <span className="inline-block size-3.5 text-center">•</span>}
+                <li key={r.label} className={cn('flex items-center gap-1.5 text-[11px] font-medium', met ? 'text-success' : 'text-muted')}>
+                  {met ? <Check className="size-3" /> : <span className="inline-block size-3 text-center">•</span>}
                   {r.label}
                 </li>
               )
             })}
           </ul>
         </div>
-        <Field label="Confirm new password" error={mismatch}>
+
+        <div>
           <PasswordInput
+            hideLeadingIcon
+            aria-label="Confirm new password"
             autoComplete="new-password"
-            placeholder="Re-enter the new password"
+            placeholder="Confirm new password"
+            className="h-10.5 rounded-full border-line bg-surface px-4.5 text-sm shadow-none focus:border-primary"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
           />
-        </Field>
+          {mismatch && <p className="mt-1 pl-4 text-xs font-medium text-danger">{mismatch}</p>}
+        </div>
 
         {reset.isError && (
-          <p className="flex gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm font-medium text-danger">
+          <p className="flex gap-2 rounded-2xl bg-danger-50 px-3.5 py-2.5 text-xs font-medium text-danger">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <span>
               {reset.error.message}{' '}
@@ -93,10 +104,16 @@ export function ResetPasswordPage() {
             </span>
           </p>
         )}
-        <Button type="submit" size="lg" className="w-full" disabled={reset.isPending}>
+
+        <Button
+          type="submit"
+          size="lg"
+          className="h-11 w-full rounded-full bg-gradient-to-r from-[#1557e0] via-[#1f6bf5] to-[#0ea5e9] text-sm font-semibold text-white shadow-[0_14px_30px_-10px_rgba(21,87,224,0.58)] hover:brightness-105"
+          disabled={reset.isPending}
+        >
           {reset.isPending ? 'Saving…' : 'Save new password'}
         </Button>
       </form>
-    </AuthLayout>
+    </>
   )
 }

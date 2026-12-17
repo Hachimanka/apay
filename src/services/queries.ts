@@ -118,6 +118,30 @@ export function useSaveAnnouncement() {
   return useMutation({ mutationFn: (input: AnnouncementInput) => api.saveAnnouncement(input), onSuccess: () => invalidate(keys.announcements) })
 }
 
+export function useDeleteAnnouncement() {
+  const invalidate = useInvalidate()
+  return useMutation({ mutationFn: (id: string) => api.deleteAnnouncement(id), onSuccess: () => invalidate(keys.announcements) })
+}
+
+export const useAnnouncementComments = (id: string, enabled = true) =>
+  useQuery({ queryKey: ['announcements', id, 'comments'] as const, queryFn: () => api.listAnnouncementComments(id), enabled: Boolean(id) && enabled })
+
+export function useAddAnnouncementComment(id: string) {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: (body: string) => api.addAnnouncementComment(id, body),
+    onSuccess: () => invalidate(['announcements', id, 'comments'], keys.announcements),
+  })
+}
+
+export function useDeleteAnnouncementComment(id: string) {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: (commentId: string) => api.deleteAnnouncementComment(id, commentId),
+    onSuccess: () => invalidate(['announcements', id, 'comments'], keys.announcements),
+  })
+}
+
 export function useSaveSettings() {
   const invalidate = useInvalidate()
   return useMutation({ mutationFn: (input: PayrollSettings) => api.saveSettings(input), onSuccess: () => invalidate(keys.settings) })

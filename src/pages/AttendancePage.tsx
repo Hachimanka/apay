@@ -1,30 +1,34 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { ColumnDef } from '@tanstack/react-table'
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CalendarCheck,
   CalendarDays,
   CalendarX,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   FileUp,
   Lock,
   Pencil,
   RotateCcw,
+  Search,
   Sigma,
   Timer,
   Upload,
+  X,
 } from 'lucide-react'
-import { PageHeader } from '@/components/ui/Misc'
-import { DataTable } from '@/components/ui/DataTable'
-import { Card } from '@/components/ui/Card'
-import { IconTile } from '@/components/ui/IconTile'
+import { Avatar } from '@/components/ui/Avatar'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Field'
 import { PeriodSelect } from '@/components/shared/PeriodSelect'
+import { Skeleton } from '@/components/ui/Misc'
 import { useAttendance, usePeriod, useResetAttendance, useSaveAttendance } from '@/services/queries'
 import type { AttendanceRow, PayrollPeriod } from '@/services/types'
 import { useAuth } from '@/store/auth'
@@ -37,85 +41,8 @@ import { EmployeeFilter } from '@/components/shared/EmployeeFilter'
 import { PresentDays, attendanceRate } from '@/components/shared/PresentDays'
 
 const sourceBadge = { manual: 'Edited', upload: 'Uploaded' } as const
-
-function buildColumns(onEdit?: (r: AttendanceRow) => void): ColumnDef<AttendanceRow>[] {
-  const cols: ColumnDef<AttendanceRow>[] = [
-    {
-      accessorKey: 'name',
-      header: 'Employee',
-      cell: ({ row }) => (
-        <span>
-          <span className="flex items-center gap-2 font-semibold text-navy">
-            {row.original.name}
-            {(row.original.source === 'manual' || row.original.source === 'upload') && (
-              <Badge size="sm" tone="violet">
-                {sourceBadge[row.original.source]}
-              </Badge>
-            )}
-          </span>
-          <span className="block text-xs text-muted">{row.original.employeeNo}</span>
-        </span>
-      ),
-    },
-    { accessorKey: 'department', header: 'Department' },
-    {
-      accessorKey: 'daysPresent',
-      header: 'Present',
-      meta: { align: 'right' },
-      cell: ({ row }) => <PresentDays row={row.original} />,
-    },
-    {
-      accessorKey: 'absentDays',
-      header: 'Absent',
-      meta: { align: 'right' },
-      cell: ({ getValue }) =>
-        getValue<number>() ? (
-          <Badge size="sm" tone="danger">
-            {getValue<number>()}
-          </Badge>
-        ) : (
-          0
-        ),
-    },
-    {
-      accessorKey: 'lateMinutes',
-      header: 'Late (min)',
-      meta: { align: 'right' },
-      cell: ({ getValue }) =>
-        getValue<number>() ? (
-          <Badge size="sm" tone="warning">
-            {getValue<number>()}
-          </Badge>
-        ) : (
-          0
-        ),
-    },
-    { accessorKey: 'overtimeHours', header: 'OT (hrs)', meta: { align: 'right' } },
-    { accessorKey: 'paidLeaveDays', header: 'Paid leave', meta: { align: 'right' } },
-    { accessorKey: 'unpaidLeaveDays', header: 'Unpaid leave', meta: { align: 'right' } },
-  ]
-  if (onEdit)
-    cols.push({
-      id: 'edit',
-      header: '',
-      enableSorting: false,
-      meta: { align: 'right' },
-      cell: ({ row }) => (
-        <button
-          type="button"
-          aria-label={`Edit ${row.original.name}`}
-          onClick={(e) => {
-            e.stopPropagation()
-            onEdit(row.original)
-          }}
-          className="rounded-lg p-1.5 text-muted transition hover:bg-primary-50 hover:text-primary"
-        >
-          <Pencil className="size-4" />
-        </button>
-      ),
-    })
-  return cols
-}
+const PAGE_SIZE = 20
+type SummarySort = 'name_asc' | 'name_desc' | 'absent_desc' | 'late_desc' | 'ot_desc' | 'present_desc'
 
 const views = [
   { id: 'daily', label: 'Daily time records', icon: CalendarDays },
@@ -129,28 +56,34 @@ export function AttendancePage() {
   const [picked, setPicked] = useState<string[]>([])
 
   return (
-    <>
-      <PageHeader
-        eyebrow="Time"
-        title="Attendance & DTR"
-        description="Enter each day’s time in and out, or import a file. Payroll uses the cut-off totals built from these records."
-      />
-      <div className="mb-5 flex gap-1 rounded-xl bg-surface p-1 shadow-card sm:inline-flex">
-        {views.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setParams(id === 'daily' ? {} : { view: id }, { replace: true })}
-            className={cn(
-              'flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition',
-              view === id ? 'bg-primary text-white' : 'text-ink hover:bg-primary-50 hover:text-primary',
-            )}
-          >
-            <Icon className="size-4" /> {label}
-          </button>
-        ))}
+    <div className="space-y-3.5">
+      {/* Compact header with inline view switcher */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[10.5px] font-bold tracking-wider text-muted uppercase">Time</p>
+          <h1 className="mt-0.5 text-xl font-bold tracking-tight text-navy sm:text-[22px] lg:text-2xl">Attendance & DTR</h1>
+          <p className="mt-0.5 text-xs text-muted">Enter daily punches or import CSV/Excel. Payroll uses the cut-off totals built from these records.</p>
+        </div>
+
+        <div className="inline-flex shrink-0 gap-1 rounded-xl border border-line bg-surface p-1 shadow-2xs">
+          {views.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setParams(id === 'daily' ? {} : { view: id }, { replace: true })}
+              className={cn(
+                'flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition sm:flex-none',
+                view === id ? 'bg-primary text-white shadow-xs' : 'text-ink hover:bg-primary-50 hover:text-primary',
+              )}
+            >
+              <Icon className="size-3.5" /> {label}
+            </button>
+          ))}
+        </div>
       </div>
+
       {view === 'daily' ? <DailyTimeRecords picked={picked} onPick={setPicked} /> : <CutoffSummary picked={picked} onPick={setPicked} />}
-    </>
+    </div>
   )
 }
 
@@ -158,7 +91,36 @@ export function AttendancePage() {
 function CutoffSummary({ picked, onPick }: { picked: string[]; onPick: (ids: string[]) => void }) {
   const [periodId, setPeriodId] = useState('')
   const { data, isLoading } = useAttendance(periodId)
-  const shown = useMemo(() => (data && picked.length ? data.filter((r) => picked.includes(r.employeeId)) : data), [data, picked])
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<SummarySort>('name_asc')
+  const [page, setPage] = useState(0)
+
+  const pickedRows = useMemo(() => (data && picked.length ? data.filter((r) => picked.includes(r.employeeId)) : (data ?? [])), [data, picked])
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const list = q ? pickedRows.filter((r) => `${r.name} ${r.employeeNo} ${r.department}`.toLowerCase().includes(q)) : pickedRows
+    return [...list].sort((a, b) => {
+      switch (sort) {
+        case 'name_asc':
+          return a.name.localeCompare(b.name)
+        case 'name_desc':
+          return b.name.localeCompare(a.name)
+        case 'absent_desc':
+          return b.absentDays - a.absentDays || a.name.localeCompare(b.name)
+        case 'late_desc':
+          return b.lateMinutes - a.lateMinutes || a.name.localeCompare(b.name)
+        case 'ot_desc':
+          return b.overtimeHours - a.overtimeHours || a.name.localeCompare(b.name)
+        case 'present_desc':
+          return b.daysPresent - a.daysPresent || a.name.localeCompare(b.name)
+      }
+    })
+  }, [pickedRows, query, sort])
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const visible = useMemo(() => filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE), [filtered, safePage])
+
   const { data: period } = usePeriod(periodId)
   const role = useAuth((s) => s.session?.user.role)
   const [editing, setEditing] = useState<AttendanceRow | null>(null)
@@ -167,72 +129,395 @@ function CutoffSummary({ picked, onPick }: { picked: string[]; onPick: (ids: str
   const canManage = can(role, 'attendance.manage')
   const open = period?.status === 'draft' || period?.status === 'computed'
   const editable = canManage && open
-  const columns = useMemo(() => buildColumns(editable ? setEditing : undefined), [editable])
-  const totals = (k: keyof AttendanceRow) => (shown ?? []).reduce((s, r) => s + (r[k] as number), 0)
+  const totals = (k: keyof AttendanceRow) => pickedRows.reduce((s, r) => s + (r[k] as number), 0)
 
   const stats = [
     {
       icon: CalendarCheck,
-      tone: 'success' as const,
+      color: 'text-success',
       label: 'Attendance rate',
-      // Only days that have already happened count — upcoming ones are assumed present
-      value: shown?.length && attendanceRate(shown) !== null ? `${attendanceRate(shown)}%` : '—',
+      value: pickedRows.length && attendanceRate(pickedRows) !== null ? `${attendanceRate(pickedRows)}%` : '—',
     },
-    { icon: CalendarX, tone: 'danger' as const, label: 'Absences', value: totals('absentDays') },
-    { icon: Clock, tone: 'warning' as const, label: 'Late minutes', value: totals('lateMinutes') },
-    { icon: Timer, tone: 'primary' as const, label: 'Overtime hours', value: totals('overtimeHours') },
+    { icon: CalendarX, color: 'text-danger', label: 'Absences', value: totals('absentDays') },
+    { icon: Clock, color: 'text-warning', label: 'Late minutes', value: totals('lateMinutes') },
+    { icon: Timer, color: 'text-primary', label: 'Overtime hours', value: totals('overtimeHours') },
   ]
 
+  const loading = isLoading || !periodId
+
   return (
-    <>
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <PeriodSelect value={periodId} onChange={setPeriodId} />
-        <EmployeeFilter
-          options={(data ?? []).map((r) => ({ id: r.employeeId, name: r.name, department: r.department }))}
-          value={picked}
-          onChange={onPick}
-        />
-        {editable && (
-          <Button variant="outline" onClick={() => setUploading(true)} disabled={!data}>
-            <Upload className="size-4" /> Upload cut-off totals
-          </Button>
-        )}
-        <p className="text-xs text-muted sm:ml-2">Built from the daily time records. Edit a row only to override a whole cut-off.</p>
+    <div className="space-y-3.5">
+      {/* Unified period & actions bar */}
+      <div className="card flex flex-col gap-2.5 p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <PeriodSelect value={periodId} onChange={(id) => { setPeriodId(id); setPage(0) }} />
+          <EmployeeFilter
+            options={(data ?? []).map((r) => ({ id: r.employeeId, name: r.name, department: r.department }))}
+            value={picked}
+            onChange={(ids) => { onPick(ids); setPage(0) }}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden text-xs text-muted xl:inline">Click any row to override cut-off totals.</span>
+          {editable && (
+            <Button variant="outline" size="sm" className="h-8.5 px-3 text-xs" onClick={() => setUploading(true)} disabled={!data}>
+              <Upload className="size-3.5" /> Upload cut-off totals
+            </Button>
+          )}
+          {data?.length ? (
+            <Button
+              variant="soft"
+              size="sm"
+              className="h-8.5 px-3 text-xs"
+              onClick={() => downloadCsv(`attendance-${period?.end ?? 'cutoff'}.csv`, attendanceTemplate(data))}
+            >
+              <Download className="size-3.5" /> {editable ? 'Template' : 'Export'}
+            </Button>
+          ) : null}
+        </div>
       </div>
+
       {canManage && period && !open && (
-        <p className="mb-5 flex items-center gap-2 rounded-xl bg-primary-50 px-4 py-3 text-sm font-medium text-primary">
+        <p className="flex items-center gap-2 rounded-xl bg-primary-50 px-4 py-2.5 text-xs font-medium text-primary">
           <Lock className="size-4 shrink-0" /> This cut-off’s payroll is already {period.status}, so its attendance is locked.
         </p>
       )}
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
-        {stats.map((s) => (
-          <Card key={s.label} className="flex items-center gap-4 p-5">
-            <IconTile icon={s.icon} tone={s.tone} />
-            <div>
-              <p className="text-xs text-muted sm:text-sm">{s.label}</p>
-              <p className="text-xl font-bold text-navy">{s.value}</p>
+
+      {/* Compact 4-stat hairline KPI strip */}
+      <div className="card grid grid-cols-2 divide-y divide-line overflow-hidden sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        {stats.map((s) => {
+          const Icon = s.icon
+          return (
+            <div key={s.label} className="px-4 py-3">
+              <p className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-wider text-muted uppercase">
+                <Icon className={cn('size-3.5', s.color)} />
+                {s.label}
+              </p>
+              <p className={cn('mt-0.5 text-xl font-bold tabular-nums', s.color)}>{loading ? '—' : s.value}</p>
             </div>
-          </Card>
-        ))}
+          )
+        })}
       </div>
-      <DataTable
-        data={shown}
-        columns={columns}
-        loading={isLoading || !periodId}
-        searchPlaceholder="Search employee…"
-        pageSize={12}
-        onRowClick={editable ? setEditing : undefined}
-        toolbar={
-          data?.length ? (
-            <Button variant="soft" size="sm" onClick={() => downloadCsv(`attendance-${period?.end ?? 'cutoff'}.csv`, attendanceTemplate(data))}>
-              <Download className="size-4" /> {editable ? 'Template' : 'Export'}
-            </Button>
-          ) : null
-        }
-      />
+
+      {/* Zero-clipping responsive Cut-off Summary */}
+      <div className="card overflow-hidden">
+        <div className="flex flex-col gap-2 border-b border-line p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <label className="relative block flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" />
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setPage(0)
+              }}
+              placeholder="Search employee, ID or dept…"
+              className="h-9 w-full rounded-xl border border-line bg-bg pr-7 pl-8 text-xs text-navy placeholder:text-muted/70 focus:border-primary focus:bg-surface focus:ring-3 focus:ring-primary-100 focus:outline-none sm:text-[13px]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  setPage(0)
+                }}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1 text-muted hover:text-navy"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </label>
+
+          <span className="text-xs text-muted tabular-nums">
+            Showing <strong className="text-navy">{filtered.length}</strong> employee{filtered.length === 1 ? '' : 's'}
+          </span>
+        </div>
+
+        {/* Desktop (lg+) zero-horizontal-scroll proportional table */}
+        <div className="hidden lg:block">
+          <table className="w-full table-fixed text-xs xl:text-[13px]">
+            <thead className="bg-bg/70 text-[10.5px] font-bold tracking-wider text-muted uppercase">
+              <tr>
+                <th className="w-[29%] py-2.5 pr-2 pl-4 text-left">
+                  <SortBtn
+                    label="Employee"
+                    active={sort === 'name_asc' ? 'asc' : sort === 'name_desc' ? 'desc' : null}
+                    onClick={() => setSort(sort === 'name_asc' ? 'name_desc' : 'name_asc')}
+                  />
+                </th>
+                <th className="w-[19%] px-2 py-2.5 text-right">
+                  <SortBtn
+                    label="Present"
+                    align="right"
+                    active={sort === 'present_desc' ? 'desc' : null}
+                    onClick={() => setSort('present_desc')}
+                  />
+                </th>
+                <th className="w-[10%] px-2 py-2.5 text-right">
+                  <SortBtn
+                    label="Absent"
+                    align="right"
+                    active={sort === 'absent_desc' ? 'desc' : null}
+                    onClick={() => setSort('absent_desc')}
+                  />
+                </th>
+                <th className="w-[10%] px-2 py-2.5 text-right">
+                  <SortBtn
+                    label="Late"
+                    align="right"
+                    active={sort === 'late_desc' ? 'desc' : null}
+                    onClick={() => setSort('late_desc')}
+                  />
+                </th>
+                <th className="w-[9%] px-2 py-2.5 text-right">
+                  <SortBtn
+                    label="OT"
+                    align="right"
+                    active={sort === 'ot_desc' ? 'desc' : null}
+                    onClick={() => setSort('ot_desc')}
+                  />
+                </th>
+                <th className="w-[9%] px-2 py-2.5 text-right">Paid</th>
+                <th className="w-[9%] px-2 py-2.5 text-right">Unpaid</th>
+                {editable && <th className="w-[5%] py-2.5 pr-4" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {loading &&
+                Array.from({ length: 8 }, (_, i) => (
+                  <tr key={i}>
+                    <td colSpan={editable ? 8 : 7} className="px-4 py-2.5">
+                      <Skeleton className="h-8 w-full" />
+                    </td>
+                  </tr>
+                ))}
+              {!loading &&
+                visible.map((r) => (
+                <tr
+                  key={r.employeeId}
+                  onClick={editable ? () => setEditing(r) : undefined}
+                  className={cn('group transition-colors hover:bg-primary-50/45', editable && 'cursor-pointer')}
+                >
+                  <td className="py-2.5 pr-2 pl-4">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Avatar name={r.name} className="size-8 shrink-0 text-[11px]" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-semibold text-navy group-hover:text-primary">{r.name}</span>
+                          {(r.source === 'manual' || r.source === 'upload') && (
+                            <Badge size="sm" tone="violet">
+                              {sourceBadge[r.source]}
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="block truncate text-[11px] text-muted">
+                          {r.employeeNo} · {r.department}
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-2 py-2.5 text-right tabular-nums">
+                    <PresentDays row={r} />
+                  </td>
+                  <td className="px-2 py-2.5 text-right tabular-nums">
+                    {r.absentDays ? (
+                      <Badge size="sm" tone="danger">
+                        {r.absentDays}
+                      </Badge>
+                    ) : (
+                      <span className="text-muted">0</span>
+                    )}
+                  </td>
+                  <td className="px-2 py-2.5 text-right tabular-nums">
+                    {r.lateMinutes ? (
+                      <Badge size="sm" tone="warning">
+                        {r.lateMinutes}m
+                      </Badge>
+                    ) : (
+                      <span className="text-muted">0</span>
+                    )}
+                  </td>
+                  <td className="px-2 py-2.5 text-right tabular-nums">
+                    {r.overtimeHours ? <span className="font-semibold text-primary">{r.overtimeHours}h</span> : <span className="text-muted">0</span>}
+                  </td>
+                  <td className="px-2 py-2.5 text-right tabular-nums text-ink">{r.paidLeaveDays || <span className="text-muted">0</span>}</td>
+                  <td className="px-2 py-2.5 text-right tabular-nums text-ink">{r.unpaidLeaveDays || <span className="text-muted">0</span>}</td>
+                  {editable && (
+                    <td className="py-2.5 pr-4 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${r.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setEditing(r)
+                        }}
+                        className="rounded-lg p-1.5 text-muted transition hover:bg-primary-50 hover:text-primary"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+              {!loading && visible.length === 0 && (
+                <tr>
+                  <td colSpan={editable ? 8 : 7} className="px-5 py-10 text-center text-sm text-muted">
+                    No matching employees.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile & Tablet (<1024px) dedicated responsive cards */}
+        <div className="p-3 lg:hidden">
+          {loading ? (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} className="h-32 w-full rounded-2xl" />
+              ))}
+            </div>
+          ) : visible.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted">No matching employees.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {visible.map((r) => (
+                <div
+                  key={r.employeeId}
+                  onClick={editable ? () => setEditing(r) : undefined}
+                  className={cn('rounded-2xl border border-line bg-bg/55 p-3', editable && 'cursor-pointer hover:border-primary-200')}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Avatar name={r.name} className="size-8 shrink-0 text-[11px]" />
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-bold text-navy">{r.name}</p>
+                        <p className="truncate text-[11px] text-muted">
+                          {r.employeeNo} · {r.department}
+                        </p>
+                      </div>
+                    </div>
+                    {editable && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setEditing(r)
+                        }}
+                        className="rounded-lg p-1 text-muted hover:bg-surface hover:text-primary"
+                        aria-label={`Edit ${r.name}`}
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl bg-surface p-2 text-center text-[11px] tabular-nums">
+                    <div>
+                      <p className="text-[9.5px] font-semibold text-muted uppercase">Present</p>
+                      <p className="font-bold text-navy">
+                        {r.daysPresent}/{r.workingDays}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[9.5px] font-semibold text-muted uppercase">Absent</p>
+                      <p className={cn('font-bold', r.absentDays ? 'text-danger' : 'text-muted')}>{r.absentDays}</p>
+                    </div>
+                    <div>
+                      <p className="text-[9.5px] font-semibold text-muted uppercase">Late</p>
+                      <p className={cn('font-bold', r.lateMinutes ? 'text-warning' : 'text-muted')}>{r.lateMinutes}m</p>
+                    </div>
+                    <div>
+                      <p className="text-[9.5px] font-semibold text-muted uppercase">OT</p>
+                      <p className={cn('font-bold', r.overtimeHours ? 'text-primary' : 'text-muted')}>{r.overtimeHours}h</p>
+                    </div>
+                    <div>
+                      <p className="text-[9.5px] font-semibold text-muted uppercase">Paid lv</p>
+                      <p className="font-semibold text-ink">{r.paidLeaveDays}</p>
+                    </div>
+                    <div>
+                      <p className="text-[9.5px] font-semibold text-muted uppercase">Unpaid lv</p>
+                      <p className="font-semibold text-ink">{r.unpaidLeaveDays}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Centered pagination (20 per page, matching Employees page) */}
+      {filtered.length > PAGE_SIZE && (
+        <nav aria-label="Pagination" className="flex flex-col items-center gap-1.5 pt-1">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={safePage === 0}
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-line bg-surface px-2.5 text-xs font-semibold text-navy transition hover:border-primary-200 hover:bg-primary-50 hover:text-primary disabled:opacity-40"
+            >
+              <ChevronLeft className="size-3.5" /> Prev
+            </button>
+            {Array.from({ length: totalPages }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setPage(i)}
+                className={cn(
+                  'inline-flex size-8 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition',
+                  i === safePage ? 'bg-primary text-white shadow-xs' : 'text-ink hover:bg-surface hover:text-primary',
+                )}
+              >
+                {i + 1}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={safePage >= totalPages - 1}
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-line bg-surface px-2.5 text-xs font-semibold text-navy transition hover:border-primary-200 hover:bg-primary-50 hover:text-primary disabled:opacity-40"
+            >
+              Next <ChevronRight className="size-3.5" />
+            </button>
+          </div>
+          <p className="text-[11px] text-muted tabular-nums">
+            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}
+          </p>
+        </nav>
+      )}
+
       {editing && period && <EditDialog period={period} row={editing} onClose={() => setEditing(null)} />}
       {uploading && period && data && <UploadDialog period={period} rows={data} onClose={() => setUploading(false)} />}
-    </>
+    </div>
+  )
+}
+
+function SortBtn({
+  label,
+  active,
+  align,
+  onClick,
+}: {
+  label: string
+  active: 'asc' | 'desc' | null
+  align?: 'right'
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'inline-flex items-center gap-1 transition hover:text-primary',
+        align === 'right' && 'flex-row-reverse',
+        active && 'text-primary',
+      )}
+    >
+      {label}
+      {active === 'asc' ? <ArrowUp className="size-3" /> : active === 'desc' ? <ArrowDown className="size-3" /> : <ArrowUpDown className="size-3 opacity-40" />}
+    </button>
   )
 }
 

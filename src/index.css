@@ -119,6 +119,58 @@
   @apply rounded-card border border-line bg-surface shadow-card;
 }
 
+/* Subtle architectural dot-matrix canvas for the Monolith auth screens */
+@utility auth-dot-grid {
+  background-image: radial-gradient(color-mix(in srgb, var(--color-primary-200) 85%, transparent) 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+}
+
+/* Living Monolith auth backdrop animations (GPU-composited) */
+@keyframes auth-grid-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(24px, 24px, 0);
+  }
+}
+
+@keyframes auth-orb-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(8vw, 6vh, 0) scale(1.12);
+  }
+  66% {
+    transform: translate3d(-4vw, 10vh, 0) scale(0.94);
+  }
+}
+
+@keyframes auth-orb-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(-9vw, -7vh, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(5vw, -4vh, 0) scale(0.92);
+  }
+}
+
+@keyframes auth-orb-c {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(7vw, -8vh, 0) scale(1.15);
+  }
+}
+
 /* The signature hover: lift, deeper blue shadow, blue border, arrow slides */
 @utility card-hover {
   @apply transition-all duration-200 ease-out;
@@ -136,6 +188,21 @@
 
 @utility safe-top {
   padding-top: env(safe-area-inset-top);
+}
+
+/* Circular reveal when toggling light/dark mode from ThemeToggle (matching FleetWatch) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 @media (prefers-reduced-motion: reduce) {

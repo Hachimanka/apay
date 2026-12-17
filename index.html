@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>APAY · Aznar Payroll Platform</title>
+    <title>PAY</title>
     <meta name="description" content="APAY is the Aznar payroll platform — attendance, payroll computation, deductions, payslips and government reports." />
     <meta name="theme-color" content="#0F1B3D" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,13 +13,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <script>
-      // Apply dark mode before first paint (app routes only) so there's no white flash; src/store/theme.ts owns it after that.
+      // Apply dark mode before first paint so there's no white flash; src/store/theme.ts owns it after that.
       try {
-        if (location.pathname.startsWith('/app')) {
-          var saved = JSON.parse(localStorage.getItem('apay-theme') || 'null')
-          var theme = saved && saved.state ? saved.state.theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-          if (theme === 'dark') document.documentElement.classList.add('dark')
-        }
+        var saved = JSON.parse(localStorage.getItem('apay-theme') || 'null')
+        var theme = saved && saved.state ? saved.state.theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        if (theme === 'dark') document.documentElement.classList.add('dark')
       } catch (e) {}
     </script>
   </head>

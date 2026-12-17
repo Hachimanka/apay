@@ -1,0 +1,56 @@
+# Production deploy: every push to `main` builds with the PRODUCTION API URL
+# and deploys to Cloudflare Workers (pay.aznar.app, see wrangler.jsonc).
+#
+# Secrets live in the GitHub "production" environment
+# (Settings > Environments > production):
+#   CLOUDFLARE_API_TOKEN  - token with "Edit Cloudflare Workers" permission
+#   CLOUDFLARE_ACCOUNT_ID
+#   VITE_API_URL          - optional override (defaults to https://api.aznar.app)
+name: Deploy production (Cloudflare)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://pay.aznar.app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # vite.config.ts refuses to build production without VITE_API_MODE=http
+      # and a non-localhost VITE_API_URL, so mock mode can never ship to prod.
+      - name: Build (production)
+        run: npm run build
+        env:
+          VITE_APP_ENV: production
+          VITE_API_MODE: http
+          VITE_API_URL: ${{ secrets.VITE_API_URL || 'https://api.aznar.app' }}
+
+      - name: Deploy to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

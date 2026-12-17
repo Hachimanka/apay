@@ -1,16 +1,20 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import * as DM from '@radix-ui/react-dropdown-menu'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown, ChevronLeft, Ellipsis, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { Logo, LogoMark } from '@/components/brand/Logo'
+import { ApayLoader } from '@/components/shared/ApayLoader'
+import { useWorkspaceReveal } from '@/components/shared/WorkspaceReveal'
 import { Avatar } from '@/components/ui/Avatar'
 import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { Breadcrumbs, type Crumb } from '@/components/ui/Misc'
+import { Breadcrumbs, Skeleton, type Crumb } from '@/components/ui/Misc'
 import { InstallButton } from '@/components/pwa/InstallButton'
 import { useAuth } from '@/store/auth'
-import { useTheme } from '@/store/theme'
+import { applyTheme, toggleThemeFromElement, useTheme } from '@/store/theme'
 import { useBreadcrumb } from '@/store/breadcrumb'
 import { can, roleLabels } from '@/lib/permissions'
 import { cn } from '@/lib/cn'
@@ -25,29 +29,31 @@ function useVisibleGroups() {
 
 export function AppLayout() {
   const location = useLocation()
+  const revealPhase = useWorkspaceReveal((s) => s.phase)
   useApplyTheme()
   useRefreshPermissions()
   return (
     // Sidebar runs the full height (logo on top); the top bar only spans the content column beside it. Same shell as AZONE.
-    <div className="flex min-h-dvh bg-bg">
+    <div
+      className={cn(
+        'flex min-h-dvh bg-bg',
+        revealPhase !== 'idle' && 'transition-transform duration-[850ms] ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform',
+        revealPhase === 'loading' && 'scale-[0.955]',
+        revealPhase === 'opening' && 'scale-100',
+      )}
+    >
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="min-w-0 flex-1 px-4 pt-5 pb-28 sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">
+        <main className="relative min-w-0 flex-1 px-3.5 pt-4 pb-24 sm:px-5 sm:pt-5 lg:px-5 lg:pt-5 lg:pb-8 xl:px-6">
           <motion.div
             key={location.pathname}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="mx-auto max-w-[1400px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.2 }}
+            className="w-full"
           >
-            <Suspense
-              fallback={
-                <div className="flex min-h-[50dvh] items-center justify-center">
-                  <span className="size-8 animate-spin rounded-full border-3 border-primary-100 border-t-primary" />
-                </div>
-              }
-            >
+            <Suspense fallback={<ModuleSkeleton />}>
               <Outlet />
             </Suspense>
           </motion.div>
@@ -73,57 +79,133 @@ function PageBreadcrumbs() {
   return <Breadcrumbs items={items} className="hidden lg:block" />
 }
 
+const SIGNOUT_LOADING_MS = 5000
+
 function Topbar() {
   const user = useAuth((s) => s.session?.user)
   const logout = useAuth((s) => s.logout)
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const signOutTimer = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (signOutTimer.current !== null) window.clearTimeout(signOutTimer.current)
+    }
+  }, [])
+
+  const handleConfirmSignOut = () => {
+    if (signingOut) return
+    setConfirmSignOut(false)
+    setSigningOut(true)
+    signOutTimer.current = window.setTimeout(() => {
+      queryClient.clear()
+      logout()
+      navigate('/login', { replace: true })
+    }, SIGNOUT_LOADING_MS)
+  }
 
   return (
-    <header className="safe-top sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-xl print:hidden">
-      <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:h-[76px] lg:px-8">
-        {/* The logo lives in the sidebar on desktop; phones/tablets have no sidebar, so it stays here. */}
-        <Logo to="/app" className="lg:hidden" />
-        <PageBreadcrumbs />
+    <>
+      <AnimatePresence>{signingOut && <ApayLoader key="apay-signout-loader" fullscreen message="Signing you out…" />}</AnimatePresence>
 
-        <div className="flex items-center gap-1 sm:gap-3">
-          <InstallButton className="hidden md:inline-flex" />
-          <ThemeToggle />
-          {user && (
-            <DM.Root>
-              <DM.Trigger className="flex items-center gap-3 rounded-full p-1 transition hover:bg-primary-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-100 sm:rounded-2xl sm:pr-3">
-                <Avatar name={user.name} className="size-9 ring-2" />
-                <span className="hidden text-left sm:block">
-                  <span className="block text-sm font-semibold text-navy">{user.name}</span>
-                  <span className="block text-xs text-muted">{roleLabels[user.role]}</span>
-                </span>
-                <ChevronDown className="hidden size-4 text-muted sm:block" />
-              </DM.Trigger>
-              <DM.Portal>
-                <DM.Content align="end" sideOffset={8} className="z-50 w-60 rounded-2xl border border-line bg-surface p-1.5 shadow-float">
-                  <DM.Label className="px-3 py-2">
-                    <span className="block text-sm font-semibold text-navy">{user.name}</span>
-                    <span className="block text-xs text-muted">{user.email}</span>
-                    <Badge size="sm" className="mt-2">
-                      <ShieldCheck className="size-3" /> {roleLabels[user.role]}
-                    </Badge>
-                  </DM.Label>
-                  <DM.Separator className="my-1 h-px bg-line" />
-                  <DM.Item
-                    onSelect={() => {
-                      logout()
-                      navigate('/login')
-                    }}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-danger outline-none data-highlighted:bg-danger-50"
-                  >
-                    <LogOut className="size-4" /> Sign out
-                  </DM.Item>
-                </DM.Content>
-              </DM.Portal>
-            </DM.Root>
-          )}
+      <header className="safe-top sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-xl print:hidden">
+        <div className="flex h-14 items-center justify-between px-3.5 sm:px-5 lg:h-[clamp(48px,6.5vh,66px)] lg:px-5 xl:px-6">
+          {/* The logo lives in the sidebar on desktop; phones/tablets have no sidebar, so it stays here. */}
+          <Logo to="/app" className="origin-left scale-90 lg:hidden" />
+          <PageBreadcrumbs />
+
+          <div className="flex items-center gap-1 sm:gap-2.5">
+            <InstallButton className="hidden md:inline-flex" />
+            <ThemeToggle />
+            {user && (
+              <DM.Root>
+                <DM.Trigger className="flex items-center gap-2.5 rounded-full p-1 transition hover:bg-primary-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-100 sm:rounded-2xl sm:pr-2.5">
+                  <Avatar name={user.name} className="size-8 text-xs ring-2" />
+                  <span className="hidden text-left sm:block">
+                    <span className="block text-[13px] leading-tight font-semibold text-navy">{user.name}</span>
+                    <span className="block text-[11px] leading-tight text-muted">{roleLabels[user.role]}</span>
+                  </span>
+                  <ChevronDown className="hidden size-3.5 text-muted sm:block" />
+                </DM.Trigger>
+                <DM.Portal>
+                  <DM.Content align="end" sideOffset={8} className="z-50 w-60 rounded-2xl border border-line bg-surface p-1.5 shadow-float">
+                    <DM.Label className="px-3 py-2">
+                      <span className="block text-sm font-semibold text-navy">{user.name}</span>
+                      <span className="block text-xs text-muted">{user.email}</span>
+                      <Badge size="sm" className="mt-2">
+                        <ShieldCheck className="size-3" /> {roleLabels[user.role]}
+                      </Badge>
+                    </DM.Label>
+                    <DM.Separator className="my-1 h-px bg-line" />
+                    <DM.Item
+                      onSelect={() => setConfirmSignOut(true)}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-danger outline-none data-highlighted:bg-danger-50"
+                    >
+                      <LogOut className="size-4" /> Sign out
+                    </DM.Item>
+                  </DM.Content>
+                </DM.Portal>
+              </DM.Root>
+            )}
+          </div>
         </div>
+      </header>
+
+      <Dialog
+        open={confirmSignOut}
+        onOpenChange={setConfirmSignOut}
+        title="Sign out of APAY?"
+        description="You’ll need to sign in again with your HR account to access payroll."
+      >
+        <div className="flex items-center gap-3.5 rounded-2xl border border-line bg-bg/70 p-3.5">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger-50 text-danger">
+            <LogOut className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-navy">{user?.name}</p>
+            <p className="truncate text-xs text-muted">{user?.email}</p>
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="rounded-full sm:min-w-28" onClick={() => setConfirmSignOut(false)}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={handleConfirmSignOut}
+            className="rounded-full bg-danger text-white shadow-[0_10px_24px_-10px_rgb(220_38_38/0.6)] hover:bg-danger/90 sm:min-w-32"
+          >
+            <LogOut className="size-4" aria-hidden />
+            Sign out
+          </Button>
+        </div>
+      </Dialog>
+    </>
+  )
+}
+
+function ModuleSkeleton() {
+  return (
+    <div className="space-y-3.5" aria-label="Loading module">
+      <div className="flex items-end justify-between gap-4">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-44" />
+          <Skeleton className="h-3.5 w-72 max-w-full" />
+        </div>
+        <Skeleton className="h-9 w-32 rounded-xl" />
       </div>
-    </header>
+      <Skeleton className="h-14 w-full rounded-2xl" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 8 }, (_, i) => (
+          <Skeleton key={i} className="h-36 w-full rounded-2xl" />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -151,23 +233,24 @@ function Sidebar() {
       return !c
     })
 
+  const user = useAuth((s) => s.session?.user)
+
   return (
     <div
       className={cn(
         'relative z-50 hidden shrink-0 border-r border-line bg-surface transition-[width] duration-300 ease-out lg:block print:hidden',
-        collapsed ? 'w-[84px]' : 'w-64',
+        collapsed ? 'w-[72px]' : 'w-[228px] xl:w-[244px] 2xl:w-[260px]',
       )}
     >
       <aside className="sticky top-0 flex h-dvh flex-col">
         {/* Same height as the top bar so the logo row lines up with it */}
-        {/* Expanded: logo left edge lines up with the nav icons (nav px-4 + link px-4 = 32px) */}
-        <div className={cn('flex h-[76px] shrink-0 items-center', collapsed ? 'justify-center' : 'pl-8')}>
+        <div className={cn('flex h-[clamp(48px,6.5vh,66px)] shrink-0 items-center', collapsed ? 'justify-center' : 'pl-5')}>
           {collapsed ? (
             <Link to="/app" aria-label="APay home" className="transition hover:scale-105">
-              <LogoMark animate />
+              <LogoMark animate className="size-8" />
             </Link>
           ) : (
-            <Logo to="/app" />
+            <Logo to="/app" className="origin-left scale-[0.84] xl:scale-[0.9] 2xl:scale-95" />
           )}
         </div>
 
@@ -177,20 +260,22 @@ function Sidebar() {
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!collapsed}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute top-[24px] -right-3.5 z-10 flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-700 text-white shadow-[0_6px_16px_-6px_rgb(21_87_224/0.7)] ring-4 ring-bg transition hover:scale-110 focus:outline-none focus-visible:ring-primary-200"
+          className="absolute top-[clamp(12px,calc(3.25vh-12px),21px)] -right-3 z-10 flex size-6 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-700 text-white shadow-[0_6px_16px_-6px_rgb(21_87_224/0.7)] ring-4 ring-bg transition hover:scale-110 focus:outline-none focus-visible:ring-primary-200"
         >
-          <ChevronLeft className={cn('size-4 transition-transform duration-300', collapsed && 'rotate-180')} strokeWidth={2.5} />
+          <ChevronLeft className={cn('size-3.5 transition-transform duration-300', collapsed && 'rotate-180')} strokeWidth={2.5} />
         </button>
 
-        {/* Scrolling lives on this inner wrapper so the toggle above can overhang the border without being clipped */}
-        <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 py-4 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]">
-          <nav className={collapsed ? 'space-y-3' : 'space-y-5'}>
+        {/* Fluid vertical rhythm adapts cleanly to any screen height without awkward gaps or scrollbars */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-[clamp(16px,2.6vh,28px)] pb-[clamp(8px,1.4vh,16px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <nav className="flex flex-col gap-[clamp(8px,1.8vh,22px)]">
             {groups.map((g, i) => (
               <div key={g.label}>
                 {collapsed ? (
-                  i > 0 && <div className="mx-auto mb-3 h-px w-8 bg-line" />
+                  i > 0 && <div className="mx-auto mb-2 h-px w-7 bg-line" />
                 ) : (
-                  <p className="truncate px-4 pb-1.5 text-[11px] font-bold tracking-wider text-muted/70 uppercase">{g.label}</p>
+                  <p className="truncate px-3 pb-1 text-[10px] leading-none font-bold tracking-wider text-muted/70 uppercase 2xl:text-[11px]">
+                    {g.label}
+                  </p>
                 )}
                 <div className="space-y-0.5">
                   {g.items.map((item) => (
@@ -201,6 +286,28 @@ function Sidebar() {
             ))}
           </nav>
         </div>
+
+        {/* Subtle pinned footer anchors the bottom of the sidebar cleanly on tall screens */}
+        {user && (
+          <div className={cn('mt-auto shrink-0 border-t border-line px-3 py-2', collapsed && 'flex justify-center px-2')}>
+            {collapsed ? (
+              <span
+                title={`${user.name} · ${roleLabels[user.role]}`}
+                className="flex size-8 items-center justify-center rounded-xl bg-primary-50 text-primary"
+              >
+                <ShieldCheck className="size-4" />
+              </span>
+            ) : (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-bg/80 px-2.5 py-1.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[11.5px] font-semibold text-navy">{roleLabels[user.role]} Workspace</p>
+                  <p className="truncate text-[10px] text-muted">Synced with AZONE</p>
+                </div>
+                <span className="size-2 shrink-0 rounded-full bg-success" title="Live connection" />
+              </div>
+            )}
+          </div>
+        )}
       </aside>
     </div>
   )
@@ -215,15 +322,15 @@ function SideLink({ to, label, icon: Icon, end, collapsed }: NavItem & { collaps
       aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
         cn(
-          'group flex items-center gap-3 rounded-xl py-2 text-sm font-medium transition-all duration-200',
-          collapsed ? 'justify-center px-0' : 'px-4',
+          'group flex items-center gap-2.5 rounded-lg py-[clamp(4px,0.75vh,8.5px)] text-[12.5px] leading-[17px] font-medium transition-all duration-200 xl:text-[13px] xl:leading-[18px] 2xl:text-[13.5px] 2xl:leading-5',
+          collapsed ? 'justify-center px-0' : 'px-3',
           isActive
-            ? 'bg-primary text-white shadow-[0_8px_20px_-8px_rgb(21_87_224/0.6)]'
-            : cn('text-ink hover:bg-primary-50 hover:text-primary', !collapsed && 'hover:translate-x-1'),
+            ? 'bg-primary text-white shadow-[0_6px_16px_-6px_rgb(21_87_224/0.6)]'
+            : cn('text-ink hover:bg-primary-50 hover:text-primary', !collapsed && 'hover:translate-x-0.5'),
         )
       }
     >
-      <Icon className="size-[18px] shrink-0" />
+      <Icon className="size-4 shrink-0 2xl:size-[17px]" />
       {!collapsed && <span className="truncate">{label}</span>}
     </NavLink>
   )
@@ -291,38 +398,35 @@ function BottomNav() {
   )
 }
 
-const THEME_COLOR = { light: '#0F1B3D', dark: '#0a1124' }
-
-/** Dark mode only covers the signed-in app: the class is removed again when leaving it (landing/login stay light). */
+/** Keep `html.dark` in sync with the persisted theme preference. */
 function useApplyTheme() {
   const theme = useTheme((s) => s.theme)
   useEffect(() => {
-    const root = document.documentElement
-    root.classList.toggle('dark', theme === 'dark')
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme])
-    return () => {
-      root.classList.remove('dark')
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR.light)
-    }
+    applyTheme(theme, true)
   }, [theme])
 }
 
 function ThemeToggle() {
   const theme = useTheme((s) => s.theme)
-  const toggle = useTheme((s) => s.toggle)
   const dark = theme === 'dark'
+  const icon = 'absolute inset-0 m-auto size-[18px] transition-all duration-300 ease-out'
 
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={(e) => toggleThemeFromElement(e.currentTarget)}
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={dark ? 'Light mode' : 'Dark mode'}
-      className="relative rounded-full p-2.5 text-ink transition hover:bg-primary-50 hover:text-primary focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-100"
+      title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="relative size-9 shrink-0 rounded-full text-ink transition-colors hover:bg-primary-50 hover:text-primary focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-100"
     >
-      <motion.span key={theme} initial={{ rotate: -90, scale: 0.6, opacity: 0 }} animate={{ rotate: 0, scale: 1, opacity: 1 }} className="block">
-        {dark ? <Sun className="size-5 text-amber-400" /> : <Moon className="size-5" />}
-      </motion.span>
+      <Sun
+        className={cn(icon, 'text-amber-400', dark ? 'rotate-0 scale-100 opacity-100' : '-rotate-90 scale-50 opacity-0')}
+        aria-hidden="true"
+      />
+      <Moon
+        className={cn(icon, dark ? 'rotate-90 scale-50 opacity-0' : 'rotate-0 scale-100 opacity-100')}
+        aria-hidden="true"
+      />
     </button>
   )
 }

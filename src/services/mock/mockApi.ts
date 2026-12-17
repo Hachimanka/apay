@@ -707,13 +707,35 @@ export const mockApi: ApayApi = {
   },
 
   listAnnouncements: () => wait(db.announcements),
+  async deleteAnnouncement(id) {
+    const idx = db.announcements.findIndex((x) => x.id === id)
+    if (idx !== -1) db.announcements.splice(idx, 1)
+    return wait(undefined, 250)
+  },
+  listAnnouncementComments: () => wait([]),
+  addAnnouncementComment: async (id, body) =>
+    wait({
+      id: `cmt_${Date.now()}`,
+      announcementId: id,
+      authorName: actor,
+      authorTitle: 'HR',
+      body,
+      createdAt: new Date().toISOString(),
+    }),
+  deleteAnnouncementComment: () => wait(undefined),
   async saveAnnouncement(input) {
+    const normalized = {
+      ...input,
+      displayUntil: input.displayUntil || null,
+      imageUrl: input.imageUrl || null,
+      imageMode: input.imageUrl ? (input.imageMode ?? 'background') : 'background',
+    }
     if (input.id) {
       const a = db.announcements.find((x) => x.id === input.id)!
-      Object.assign(a, input)
+      Object.assign(a, normalized)
       return wait(a, 400)
     }
-    const created = { ...input, id: `an_${Date.now()}`, author: actor, publishedAt: new Date().toISOString() }
+    const created = { ...normalized, id: `an_${Date.now()}`, author: actor, publishedAt: new Date().toISOString() }
     db.announcements.unshift(created)
     log(input.status === 'published' ? 'Published announcement' : 'Saved announcement draft', input.title)
     return wait(created, 400)

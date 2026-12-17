@@ -1,16 +1,21 @@
 import { useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import * as DM from '@radix-ui/react-dropdown-menu'
 import { differenceInMonths } from 'date-fns'
 import {
   Award,
   Banknote,
   BriefcaseBusiness,
+  Check,
+  ChevronDown,
+  FileCheck2,
   Gavel,
   GraduationCap,
   HeartPulse,
   History,
   Landmark,
   Laptop,
+  Lock,
   Mail,
   Pencil,
   Presentation,
@@ -19,6 +24,7 @@ import {
   Star,
   UserRound,
   Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { Card, CardHeader } from '@/components/ui/Card'
@@ -39,7 +45,6 @@ import { formatDate, formatPeso } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { taxStatusLabels } from '@/features/employees/employeeForm'
 import { LoanLedger } from '@/features/loans/LoanLedger'
-import { CrewMovements } from '@/pages/FleetPage'
 import { FinalPaySection } from '@/features/employees/FinalPaySection'
 import { EmployeeDialog } from '@/features/employees/EmployeeDialog'
 import { RecordSection } from '@/features/employees/RecordSection'
@@ -47,25 +52,24 @@ import { civilStatusLabels, daysToExpiry, genderLabels, payBasisLabels } from '@
 
 function tenure(hireDate: string) {
   const months = differenceInMonths(new Date(), new Date(hireDate))
-  if (months < 1) return 'Less than a month'
+  if (months < 1) return '< 1 mo'
   const y = Math.floor(months / 12)
   const m = months % 12
   return [y && `${y} yr${y > 1 ? 's' : ''}`, m && `${m} mo${m > 1 ? 's' : ''}`].filter(Boolean).join(' ')
 }
 
 /** The employee's 201 file, one tab per area. The tab lives in the URL (?tab=) so it survives reloads and can be linked. */
-const tabs: { id: string; label: string; kinds: EmployeeRecordKind[] }[] = [
-  { id: 'overview', label: 'Overview', kinds: [] },
-  { id: 'family', label: 'Family', kinds: ['child'] },
-  { id: 'background', label: 'Education & work', kinds: ['education', 'employment_history'] },
-  { id: 'development', label: 'Development', kinds: ['certification', 'training', 'appraisal'] },
-  { id: 'health', label: 'Health & conduct', kinds: ['medical', 'disciplinary'] },
-  { id: 'assets', label: 'Assets', kinds: ['asset'] },
-  { id: 'movement', label: 'Movement', kinds: ['movement'] },
-  { id: 'sea-service', label: 'Sea service', kinds: [] },
-  { id: 'loans', label: 'Loans', kinds: [] },
-  { id: 'final-pay', label: 'Final pay', kinds: [] },
-  { id: 'privacy', label: 'Privacy', kinds: [] },
+const tabs: { id: string; label: string; icon: LucideIcon; kinds: EmployeeRecordKind[] }[] = [
+  { id: 'overview', label: 'Overview', icon: UserRound, kinds: [] },
+  { id: 'family', label: 'Family', icon: Users, kinds: ['child'] },
+  { id: 'background', label: 'Education & work', icon: GraduationCap, kinds: ['education', 'employment_history'] },
+  { id: 'development', label: 'Development', icon: Award, kinds: ['certification', 'training', 'appraisal'] },
+  { id: 'health', label: 'Health & conduct', icon: HeartPulse, kinds: ['medical', 'disciplinary'] },
+  { id: 'assets', label: 'Assets', icon: Laptop, kinds: ['asset'] },
+  { id: 'movement', label: 'Movement', icon: History, kinds: ['movement'] },
+  { id: 'loans', label: 'Loans', icon: Wallet, kinds: [] },
+  { id: 'final-pay', label: 'Final pay', icon: FileCheck2, kinds: [] },
+  { id: 'privacy', label: 'Privacy', icon: Lock, kinds: [] },
 ]
 
 export function EmployeeDetailPage() {
@@ -75,50 +79,170 @@ export function EmployeeDetailPage() {
   const { data: records } = useEmployeeRecords(id)
   const [editing, setEditing] = useState(false)
   const [params, setParams] = useSearchParams()
-  const tab = tabs.find((t) => t.id === params.get('tab'))?.id ?? 'overview'
+  const activeTab = tabs.find((t) => t.id === params.get('tab')) ?? tabs[0]
+  const tab = activeTab.id
   const canManage = can(role, 'employees.manage')
   useDetailCrumb(isError ? 'Not found' : e?.fullName)
 
   if (isError) return <p className="text-muted">Employee not found.</p>
-  if (!e) return <Skeleton className="h-96" />
+  if (!e)
+    return (
+      <div className="space-y-4" aria-label="Loading employee profile">
+        <div className="card flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-4">
+            <Skeleton className="size-16 shrink-0 rounded-full" />
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-44" />
+              <Skeleton className="h-3.5 w-56" />
+              <div className="flex gap-2">
+                <Skeleton className="h-5 w-24 rounded-full" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-6">
+            <Skeleton className="h-10 w-24" />
+            <Skeleton className="h-10 w-20" />
+            <Skeleton className="h-10 w-20" />
+          </div>
+          <Skeleton className="h-9 w-32 rounded-xl" />
+        </div>
+        <Skeleton className="h-11 w-full rounded-2xl" />
+        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="card space-y-3 p-5">
+              <Skeleton className="h-5 w-40" />
+              {Array.from({ length: 4 }, (_, j) => (
+                <div key={j} className="flex justify-between gap-4 border-t border-line pt-2.5">
+                  <Skeleton className="h-3.5 w-24" />
+                  <Skeleton className="h-3.5 w-32" />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+
+  const selectTab = (tabId: string) => {
+    setParams(tabId === 'overview' ? {} : { tab: tabId }, { replace: true })
+  }
 
   const section = (kind: EmployeeRecordKind, icon: LucideIcon, className?: string) => (
     <RecordSection employeeId={e.id} kind={kind} icon={icon} records={records} canManage={canManage} className={className} />
   )
 
+  const ActiveTabIcon = activeTab.icon
+
   return (
-    <>
-      <Card className="mb-6 flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
-        <Avatar name={e.fullName} src={e.avatarUrl} className="size-20 text-xl ring-4" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">{e.fullName}</h1>
-            <EmploymentBadge status={e.status} />
+    <div className="space-y-4">
+      {/* Compact, information-rich profile hero card */}
+      <Card className="p-4 sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          {/* Left: Identity */}
+          <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+            <Avatar name={e.fullName} src={e.avatarUrl} className="size-14 shrink-0 text-base ring-3 sm:size-16 sm:text-lg" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-lg font-bold tracking-tight text-navy sm:text-xl lg:text-[22px]">{e.fullName}</h1>
+                <EmploymentBadge status={e.status} />
+                <LicenseAlert records={records} />
+              </div>
+              <p className="mt-0.5 truncate text-xs text-muted sm:text-[13px]">
+                <span className="font-medium text-ink">{e.position}</span>
+                <span className="mx-1.5">·</span>
+                <span>{e.department}</span>
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <Badge size="sm" tone="neutral">
+                  {e.employeeNo}
+                </Badge>
+                <Badge size="sm">{e.employmentType}</Badge>
+                {e.level && (
+                  <Badge size="sm" tone="violet">
+                    {e.level}
+                  </Badge>
+                )}
+              </div>
+            </div>
           </div>
-          <p className="mt-1 text-sm text-muted">
-            {e.position} · {e.department}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Badge size="sm" tone="neutral">
-              {e.employeeNo}
-            </Badge>
-            <Badge size="sm">{e.employmentType}</Badge>
-            {e.level && (
-              <Badge size="sm" tone="violet">
-                {e.level}
-              </Badge>
-            )}
-            <LicenseAlert records={records} />
+
+          {/* Center: Clean typographic stats separated from Edit button */}
+          <div className="grid grid-cols-3 divide-x divide-line border-t border-line pt-3 lg:flex lg:shrink-0 lg:items-center lg:border-t-0 lg:pt-0">
+            <HeroStat label="Monthly basic" value={formatPeso(e.monthlyBasic)} first />
+            <HeroStat label="Daily rate" value={formatPeso(dailyRate(e.monthlyBasic).toFixed(2))} />
+            <HeroStat label="Tenure" value={tenure(e.hireDate)} />
           </div>
+
+          {/* Right: Primary action */}
+          {canManage && (
+            <div className="shrink-0">
+              <Button size="sm" className="h-9 w-full px-4 text-xs sm:w-auto sm:text-[13px]" onClick={() => setEditing(true)}>
+                <Pencil className="size-3.5" /> Edit employee
+              </Button>
+            </div>
+          )}
         </div>
-        {canManage && (
-          <Button variant="outline" onClick={() => setEditing(true)}>
-            <Pencil className="size-4" /> Edit employee
-          </Button>
-        )}
       </Card>
 
-      <div role="tablist" aria-label="Employee file" className="-mx-1 mb-6 flex gap-1 overflow-x-auto px-1 pb-1">
+      {/* Responsive 201 Navigation — ALWAYS one line, ZERO horizontal scrollbar */}
+      {/* Mobile & small tablet (<768px): clean Radix dropdown section picker */}
+      <div className="md:hidden">
+        <DM.Root>
+          <DM.Trigger className="card flex h-10 w-full items-center justify-between gap-2 px-3.5 text-xs font-semibold text-navy focus:outline-none focus-visible:ring-3 focus-visible:ring-primary-100">
+            <span className="flex items-center gap-2">
+              <ActiveTabIcon className="size-4 text-primary" />
+              <span>{activeTab.label}</span>
+            </span>
+            <ChevronDown className="size-4 text-muted" />
+          </DM.Trigger>
+          <DM.Portal>
+            <DM.Content
+              align="start"
+              sideOffset={6}
+              className="z-50 max-h-80 w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-float"
+            >
+              <DM.Label className="px-2.5 py-1 text-[10px] font-bold tracking-wider text-muted uppercase">Employee 201 File</DM.Label>
+              <DM.Separator className="my-1 h-px bg-line" />
+              {tabs.map((t) => {
+                const Icon = t.icon
+                const count = records?.filter((r) => t.kinds.includes(r.kind)).length ?? 0
+                const on = tab === t.id
+                return (
+                  <DM.Item
+                    key={t.id}
+                    onSelect={() => selectTab(t.id)}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium outline-none',
+                      on ? 'bg-primary-50 font-semibold text-primary' : 'text-ink data-highlighted:bg-primary-50/70 data-highlighted:text-primary',
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon className="size-3.5" />
+                      <span>{t.label}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      {count > 0 && (
+                        <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-bold', on ? 'bg-primary text-white' : 'bg-bg text-muted')}>
+                          {count}
+                        </span>
+                      )}
+                      <Check className={cn('size-3.5 text-primary', on ? 'opacity-100' : 'opacity-0')} />
+                    </span>
+                  </DM.Item>
+                )
+              })}
+            </DM.Content>
+          </DM.Portal>
+        </DM.Root>
+      </div>
+
+      {/* Tablet, Laptop & Desktop (768px+): all 11 tabs cleanly on ONE single line with zero wrap and zero scrollbar */}
+      <div
+        role="tablist"
+        aria-label="Employee file"
+        className="card hidden flex-nowrap items-center justify-between gap-0.5 p-1 md:flex xl:gap-1 xl:p-1.5"
+      >
         {tabs.map((t) => {
           const count = records?.filter((r) => t.kinds.includes(r.kind)).length ?? 0
           const on = tab === t.id
@@ -128,14 +252,25 @@ export function EmployeeDetailPage() {
               role="tab"
               type="button"
               aria-selected={on}
-              onClick={() => setParams(t.id === 'overview' ? {} : { tab: t.id }, { replace: true })}
+              onClick={() => selectTab(t.id)}
               className={cn(
-                'shrink-0 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap transition',
-                on ? 'bg-primary text-white shadow-card' : 'text-muted hover:bg-primary-50 hover:text-primary',
+                'inline-flex flex-auto items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10.5px] font-semibold whitespace-nowrap transition lg:text-[11px] xl:px-2.5 xl:text-xs 2xl:px-3 2xl:text-[13px]',
+                on
+                  ? 'bg-primary text-white shadow-[0_6px_14px_-6px_rgb(21_87_224/0.6)]'
+                  : 'text-muted hover:bg-primary-50 hover:text-primary',
               )}
             >
-              {t.label}
-              {count > 0 && <span className={cn('ml-1.5 text-xs', on ? 'text-white/80' : 'text-muted/80')}>{count}</span>}
+              <span>{t.label}</span>
+              {count > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full px-1 py-0.5 text-[9.5px] leading-none font-bold tabular-nums xl:px-1.5 xl:text-[10px]',
+                    on ? 'bg-white/20 text-white' : 'bg-bg text-muted',
+                  )}
+                >
+                  {count}
+                </span>
+              )}
             </button>
           )
         })}
@@ -144,7 +279,7 @@ export function EmployeeDetailPage() {
       <div role="tabpanel">
         {tab === 'overview' && <Overview e={e} />}
         {tab === 'family' && (
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             <Section icon={Users} title="Spouse & civil status">
               <Row label="Civil status" value={e.civilStatus ? civilStatusLabels[e.civilStatus] : <NotSet />} />
               <Row label="Spouse’s name" value={e.spouseName || <NotSet />} />
@@ -153,34 +288,42 @@ export function EmployeeDetailPage() {
           </div>
         )}
         {tab === 'background' && (
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {section('education', GraduationCap)}
             {section('employment_history', BriefcaseBusiness)}
           </div>
         )}
         {tab === 'development' && (
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {section('certification', Award)}
             {section('training', Presentation)}
             {section('appraisal', Star, 'lg:col-span-2')}
           </div>
         )}
         {tab === 'health' && (
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {section('medical', HeartPulse)}
             {section('disciplinary', Gavel)}
           </div>
         )}
         {tab === 'assets' && section('asset', Laptop)}
         {tab === 'movement' && section('movement', History)}
-        {tab === 'sea-service' && <CrewMovements employeeId={e.id} canManage={canManage} />}
         {tab === 'loans' && <LoanLedger employeeId={e.id} />}
         {tab === 'final-pay' && <FinalPaySection employee={e} />}
         {tab === 'privacy' && <PrivacySection employee={e} canManage={canManage} />}
       </div>
 
       {editing && <EmployeeDialog employee={e} onClose={() => setEditing(false)} />}
-    </>
+    </div>
+  )
+}
+
+function HeroStat({ label, value, first }: { label: string; value: string; first?: boolean }) {
+  return (
+    <div className={cn('px-3 first:pl-0 last:pr-0 sm:px-4', first && 'pl-0 sm:pl-0')}>
+      <p className="text-[10px] font-semibold tracking-wider text-muted uppercase">{label}</p>
+      <p className="mt-0.5 text-sm font-bold text-navy tabular-nums">{value}</p>
+    </div>
   )
 }
 
@@ -207,8 +350,8 @@ function LicenseAlert({ records }: { records: EmployeeRecord[] | undefined }) {
 
 function Overview({ e }: { e: EmployeeProfile }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Section icon={UserRound} title="Personal information" note="Mobile, present address and emergency contact are also kept up to date by the employee in AZONE">
+    <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+      <Section icon={UserRound} title="Personal information" note="Mobile, present address and emergency contact sync with AZONE">
         <Row label="Full name" value={[e.firstName, e.middleName, e.lastName].filter(Boolean).join(' ')} wrap />
         <Row label="Date of birth" value={e.birthday ? formatDate(e.birthday, 'MMMM d, yyyy') : <NotSet />} />
         <Row label="Gender" value={e.gender ? genderLabels[e.gender] : <NotSet />} />
@@ -263,22 +406,6 @@ function Overview({ e }: { e: EmployeeProfile }) {
         <Row label="Tax status" value={taxStatusLabels[e.taxStatus]} />
       </Section>
 
-      <Section icon={Sparkles} title="Skills">
-        {e.skills?.length ? (
-          <div className="flex flex-wrap gap-2 py-2.5">
-            {e.skills.map((s) => (
-              <Badge key={s} size="sm" className="normal-case">
-                {s}
-              </Badge>
-            ))}
-          </div>
-        ) : (
-          <p className="py-2.5 text-sm">
-            <NotSet />
-          </p>
-        )}
-      </Section>
-
       <Section icon={ShieldCheck} title="Government IDs">
         <Row label="SSS" value={e.govIds.sss} mono />
         <Row label="PhilHealth" value={e.govIds.philhealth} mono />
@@ -293,10 +420,27 @@ function Overview({ e }: { e: EmployeeProfile }) {
           label="AZONE sign-in"
           value={
             <a href={`mailto:${e.email}`} className="inline-flex items-center gap-1.5 text-primary hover:underline">
-              <Mail className="size-3.5" /> {e.email}
+              <Mail className="size-3.5 shrink-0" />
+              <span className="truncate">{e.email}</span>
             </a>
           }
         />
+      </Section>
+
+      <Section icon={Sparkles} title="Skills">
+        {e.skills?.length ? (
+          <div className="flex flex-wrap gap-1.5 py-2">
+            {e.skills.map((s) => (
+              <Badge key={s} size="sm" className="normal-case">
+                {s}
+              </Badge>
+            ))}
+          </div>
+        ) : (
+          <p className="py-2 text-[13px]">
+            <NotSet />
+          </p>
+        )}
       </Section>
     </div>
   )
@@ -304,9 +448,9 @@ function Overview({ e }: { e: EmployeeProfile }) {
 
 function Section({ icon, title, note, children }: { icon: LucideIcon; title: string; note?: string; children: ReactNode }) {
   return (
-    <Card className="p-5 sm:p-6">
-      <CardHeader icon={icon} title={title} className={note ? 'mb-1' : 'mb-3'} />
-      {note && <p className="mb-3 text-xs text-muted">{note}</p>}
+    <Card className="p-4 sm:p-5">
+      <CardHeader icon={icon} title={title} className={note ? 'mb-1' : 'mb-2.5'} />
+      {note && <p className="mb-2.5 text-[11.5px] text-muted">{note}</p>}
       <dl className="divide-y divide-line">{children}</dl>
     </Card>
   )
@@ -314,7 +458,7 @@ function Section({ icon, title, note, children }: { icon: LucideIcon; title: str
 
 function Row({ label, value, strong, mono, wrap }: { label: string; value: ReactNode; strong?: boolean; mono?: boolean; wrap?: boolean }) {
   return (
-    <div className={cn('flex justify-between gap-4 py-2.5 text-sm', wrap ? 'items-start' : 'items-center')}>
+    <div className={cn('flex justify-between gap-4 py-2 text-[13px]', wrap ? 'items-start' : 'items-center')}>
       <dt className="shrink-0 text-muted">{label}</dt>
       <dd
         className={cn(
@@ -338,7 +482,7 @@ function ShiftName({ id }: { id?: string | null }) {
   return (
     <span className="block">
       {s.code} · {s.name}
-      <span className="block text-xs text-muted">{shiftSummary(s)}</span>
+      <span className="block text-[11.5px] text-muted">{shiftSummary(s)}</span>
     </span>
   )
 }

@@ -3,10 +3,14 @@ import { Eye, EyeOff, Lock } from 'lucide-react'
 import { Input } from './Field'
 import { cn } from '@/lib/cn'
 
-type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>
+type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
+  /** Omit the leading lock icon for minimalist pill inputs. */
+  hideLeadingIcon?: boolean
+}
 
 /** Password field with a lock icon, a Show/Hide toggle and a Caps Lock warning (same behaviour as FleetWatch). */
-export const PasswordInput = forwardRef<HTMLInputElement, Props>(({ className, onKeyDown, onKeyUp, onBlur, ...props }, ref) => {
+export const PasswordInput = forwardRef<HTMLInputElement, Props>(
+  ({ className, hideLeadingIcon = false, onKeyDown, onKeyUp, onBlur, ...props }, ref) => {
   const [visible, setVisible] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
   const checkCapsLock = (e: KeyboardEvent<HTMLInputElement>) => setCapsLock(e.getModifierState('CapsLock'))
@@ -14,13 +18,13 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(({ className, o
   return (
     <>
       <div className="relative">
-        <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
+        {!hideLeadingIcon && <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />}
         <Input
           ref={ref}
           type={visible ? 'text' : 'password'}
           spellCheck={false}
           autoCapitalize="off"
-          className={cn('pr-11 pl-10', className)}
+          className={cn(hideLeadingIcon ? 'pr-12' : 'pr-11 pl-10', className)}
           onKeyDown={(e) => {
             checkCapsLock(e)
             onKeyDown?.(e)
@@ -41,7 +45,10 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(({ className, o
           aria-label={visible ? 'Hide password' : 'Show password'}
           aria-pressed={visible}
           title={visible ? 'Hide password' : 'Show password'}
-          className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-1.5 text-muted transition hover:bg-primary-50 hover:text-primary focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-100"
+          className={cn(
+            'absolute top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted transition hover:bg-primary-50 hover:text-primary focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-100',
+            hideLeadingIcon ? 'right-3.5' : 'right-2',
+          )}
         >
           {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>

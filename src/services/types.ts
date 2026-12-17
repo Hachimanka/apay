@@ -506,6 +506,7 @@ export type LeaveRecord = {
 }
 
 export type AnnouncementCategory = 'HR' | 'General' | 'Policy' | 'Event'
+export type AnnouncementImageMode = 'background' | 'poster'
 
 export type Announcement = {
   id: string
@@ -514,11 +515,32 @@ export type Announcement = {
   body: string
   author: string
   publishedAt: string
+  /** Optional last day (YYYY-MM-DD, Manila) this announcement displays on AZONE; null = no expiry */
+  displayUntil?: string | null
+  /** Optional background or poster image (data URL or HTTPS URL) */
+  imageUrl?: string | null
+  /** 'background' = image behind text; 'poster' = display image cleanly without overlapping text */
+  imageMode?: AnnouncementImageMode
+  commentCount?: number
   status: 'published' | 'draft'
   audience: 'all' | string
 }
 
-export type AnnouncementInput = Pick<Announcement, 'category' | 'title' | 'body' | 'status' | 'audience'> & { id?: string }
+export type AnnouncementComment = {
+  id: string
+  announcementId: string
+  authorName: string
+  authorTitle: string
+  body: string
+  createdAt: string
+}
+
+export type AnnouncementInput = Pick<
+  Announcement,
+  'category' | 'title' | 'body' | 'status' | 'audience' | 'displayUntil' | 'imageUrl' | 'imageMode'
+> & {
+  id?: string
+}
 
 export type PayrollSettings = {
   companyName: string
@@ -626,6 +648,10 @@ export interface ApayApi {
 
   listAnnouncements(): Promise<Announcement[]>
   saveAnnouncement(input: AnnouncementInput): Promise<Announcement>
+  deleteAnnouncement(id: string): Promise<void>
+  listAnnouncementComments(id: string): Promise<AnnouncementComment[]>
+  addAnnouncementComment(id: string, body: string): Promise<AnnouncementComment>
+  deleteAnnouncementComment(id: string, commentId: string): Promise<void>
 
   listHolidays(): Promise<Holiday[]>
   /** `originalDate` set = edit that holiday */

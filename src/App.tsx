@@ -1,16 +1,21 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
 import { buttonVariants } from '@/components/ui/Button'
 import { useAuth } from '@/store/auth'
 import { can, type Permission } from '@/lib/permissions'
 import { AppLayout } from '@/layouts/AppLayout'
+import { AuthShell } from '@/components/auth/AuthLayout'
+import { ApayLoader } from '@/components/shared/ApayLoader'
+import { WorkspaceReveal } from '@/components/shared/WorkspaceReveal'
+import { LoginPage } from '@/pages/LoginPage'
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { UpdateToast } from '@/components/pwa/UpdateToast'
 
-// Route-level code splitting: the landing page and each module load on demand
-const LandingPage = lazy(() => import('@/features/landing/LandingPage').then((m) => ({ default: m.LandingPage })))
-const LoginPage = lazy(() => import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })))
-const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })))
-const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })))
+const BOOT_SPLASH_MS = 3000
+
+// Route-level code splitting: app modules load on demand
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
 const EmployeesPage = lazy(() => import('@/pages/EmployeesPage').then((m) => ({ default: m.EmployeesPage })))
 const EmployeeDetailPage = lazy(() => import('@/pages/EmployeeDetailPage').then((m) => ({ default: m.EmployeeDetailPage })))
@@ -21,7 +26,6 @@ const PeriodsPage = lazy(() => import('@/pages/PeriodsPage').then((m) => ({ defa
 const PeriodDetailPage = lazy(() => import('@/pages/PeriodDetailPage').then((m) => ({ default: m.PeriodDetailPage })))
 const PayslipsPage = lazy(() => import('@/pages/PayslipsPage').then((m) => ({ default: m.PayslipsPage })))
 const RecruitmentPage = lazy(() => import('@/pages/RecruitmentPage').then((m) => ({ default: m.RecruitmentPage })))
-const FleetPage = lazy(() => import('@/pages/FleetPage').then((m) => ({ default: m.FleetPage })))
 const SpecialPayPage = lazy(() => import('@/pages/SpecialPayPage').then((m) => ({ default: m.SpecialPayPage })))
 const AdjustmentsPage = lazy(() => import('@/pages/AdjustmentsPage').then((m) => ({ default: m.AdjustmentsPage })))
 const GovernmentPage = lazy(() => import('@/pages/GovernmentPage').then((m) => ({ default: m.GovernmentPage })))
@@ -32,8 +36,6 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ de
 function RequireAuth() {
   const session = useAuth((s) => s.session)
   const location = useLocation()
-  // index.html pre-paints dark mode on /app before we know there's a session; login stays light.
-  if (!session) document.documentElement.classList.remove('dark')
   return session ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname }} />
 }
 
@@ -42,22 +44,33 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
   return can(role, permission) ? children : <NoAccess />
 }
 
-/** Installed app opens at /app — skip the marketing page. */
+/** Root redirects straight into the app when signed in, or to the sign-in screen otherwise. */
 function Home() {
   const session = useAuth((s) => s.session)
-  const standalone = window.matchMedia('(display-mode: standalone)').matches
-  return standalone ? <Navigate to={session ? '/app' : '/login'} replace /> : <LandingPage />
+  return <Navigate to={session ? '/app' : '/login'} replace />
 }
 
 export default function App() {
+  const [booting, setBooting] = useState(true)
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setBooting(false), BOOT_SPLASH_MS)
+    return () => clearTimeout(t)
+  }, [])
+
   return (
     <>
-      <Suspense fallback={<PageLoader />}>
+      <AnimatePresence>
+        {booting && <ApayLoader key="apay-boot-loader" fullscreen immediate message="Loading APAY" />}
+      </AnimatePresence>
+      <Suspense fallback={<ApayLoader fullscreen message="Loading APAY" />}>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route element={<AuthShell ready={!booting} />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+          </Route>
           <Route element={<RequireAuth />}>
             <Route path="/app" element={<AppLayout />}>
               <Route index element={<DashboardPage />} />
@@ -73,7 +86,6 @@ export default function App() {
               <Route path="employees/:id" element={<EmployeeDetailPage />} />
               <Route path="attendance" element={<AttendancePage />} />
               <Route path="requests" element={<RequestsPage />} />
-              <Route path="fleet" element={<FleetPage />} />
               <Route path="recruitment" element={<RecruitmentPage />} />
               {/* Overtime and Leave Impact were merged into Requests */}
               <Route path="overtime" element={<Navigate to="/app/requests" replace />} />
@@ -106,16 +118,9 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      <WorkspaceReveal />
       <UpdateToast />
     </>
-  )
-}
-
-function PageLoader() {
-  return (
-    <div className="flex min-h-[60dvh] items-center justify-center">
-      <span className="size-8 animate-spin rounded-full border-3 border-primary-100 border-t-primary" aria-label="Loading" />
-    </div>
   )
 }
 
