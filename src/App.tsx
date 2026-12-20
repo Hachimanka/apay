@@ -11,6 +11,7 @@ import { WorkspaceReveal } from '@/components/shared/WorkspaceReveal'
 import { LoginPage } from '@/pages/LoginPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
+import { ChangePasswordPage } from '@/pages/ChangePasswordPage'
 import { UpdateToast } from '@/components/pwa/UpdateToast'
 
 const BOOT_SPLASH_MS = 3000
@@ -31,12 +32,16 @@ const AdjustmentsPage = lazy(() => import('@/pages/AdjustmentsPage').then((m) =>
 const GovernmentPage = lazy(() => import('@/pages/GovernmentPage').then((m) => ({ default: m.GovernmentPage })))
 const ReportsPage = lazy(() => import('@/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const AnnouncementsPage = lazy(() => import('@/pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })))
+const FleetCrewPage = lazy(() => import('@/pages/FleetCrewPage').then((m) => ({ default: m.FleetCrewPage })))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
 function RequireAuth() {
   const session = useAuth((s) => s.session)
   const location = useLocation()
-  return session ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  // Signed in with a temporary password: nothing else opens until they choose their own (the API enforces it too)
+  if (session.mustChangePassword) return <Navigate to="/change-password" replace />
+  return <Outlet />
 }
 
 function Guard({ permission, children }: { permission: Permission; children: ReactNode }) {
@@ -70,6 +75,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
           <Route element={<RequireAuth />}>
             <Route path="/app" element={<AppLayout />}>
@@ -85,6 +91,7 @@ export default function App() {
               />
               <Route path="employees/:id" element={<EmployeeDetailPage />} />
               <Route path="attendance" element={<AttendancePage />} />
+              <Route path="fleet" element={<FleetCrewPage />} />
               <Route path="requests" element={<RequestsPage />} />
               <Route path="recruitment" element={<RecruitmentPage />} />
               {/* Overtime and Leave Impact were merged into Requests */}

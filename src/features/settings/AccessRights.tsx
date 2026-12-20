@@ -317,7 +317,7 @@ function AddAccount({ onClose }: { onClose: () => void }) {
       <Dialog open onOpenChange={(o) => !o && onClose()} title="Account ready">
         {result.temporaryPassword ? (
           <div className="space-y-3 text-sm">
-            <p className="text-muted">Give this temporary password to the person. It’s shown only once.</p>
+            <p className="text-muted">Give this temporary password to the person. It’s shown only once, and APAY asks them to choose their own the first time they sign in.</p>
             <div className="flex items-center gap-2 rounded-xl border border-line bg-bg px-4 py-3 font-mono text-base text-navy">
               <span className="flex-1">{result.temporaryPassword}</span>
               <button

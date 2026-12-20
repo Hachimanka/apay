@@ -25,6 +25,7 @@ import {
   UserRound,
   Users,
   Wallet,
+  Ship,
   type LucideIcon,
 } from 'lucide-react'
 import { Card, CardHeader } from '@/components/ui/Card'
@@ -45,6 +46,7 @@ import { formatDate, formatPeso } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { taxStatusLabels } from '@/features/employees/employeeForm'
 import { LoanLedger } from '@/features/loans/LoanLedger'
+import { SeaServiceSection } from '@/features/crew/SeaServiceSection'
 import { FinalPaySection } from '@/features/employees/FinalPaySection'
 import { EmployeeDialog } from '@/features/employees/EmployeeDialog'
 import { RecordSection } from '@/features/employees/RecordSection'
@@ -67,6 +69,7 @@ const tabs: { id: string; label: string; icon: LucideIcon; kinds: EmployeeRecord
   { id: 'health', label: 'Health & conduct', icon: HeartPulse, kinds: ['medical', 'disciplinary'] },
   { id: 'assets', label: 'Assets', icon: Laptop, kinds: ['asset'] },
   { id: 'movement', label: 'Movement', icon: History, kinds: ['movement'] },
+  { id: 'sea', label: 'Sea service', icon: Ship, kinds: [] },
   { id: 'loans', label: 'Loans', icon: Wallet, kinds: [] },
   { id: 'final-pay', label: 'Final pay', icon: FileCheck2, kinds: [] },
   { id: 'privacy', label: 'Privacy', icon: Lock, kinds: [] },
@@ -308,6 +311,7 @@ export function EmployeeDetailPage() {
         )}
         {tab === 'assets' && section('asset', Laptop)}
         {tab === 'movement' && section('movement', History)}
+        {tab === 'sea' && <SeaServiceSection employeeId={e.id} />}
         {tab === 'loans' && <LoanLedger employeeId={e.id} />}
         {tab === 'final-pay' && <FinalPaySection employee={e} />}
         {tab === 'privacy' && <PrivacySection employee={e} canManage={canManage} />}

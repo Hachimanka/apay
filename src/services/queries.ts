@@ -14,6 +14,9 @@ import type {
   CadetInput,
   CadetStage,
   CrewStintInput,
+
+  CrewRotationInput,
+  CrewRotationStatus,
   DisembarkInput,
   VesselInput,
   SeparationReason,
@@ -293,6 +296,8 @@ export const useThirteenthMonth = (year: string) => useQuery({ queryKey: ['thirt
 
 export const useVessels = () => useQuery({ queryKey: ['vessels'], queryFn: api.listVessels })
 export const useCrew = (filter: { employeeId?: string; aboard?: boolean } = {}) => useQuery({ queryKey: ['crew', filter], queryFn: () => api.listCrew(filter) })
+export const useRotations = (status: CrewRotationStatus | 'all' = 'planned') =>
+  useQuery({ queryKey: ['rotations', status], queryFn: () => api.listRotations(status) })
 export const useCadets = () => useQuery({ queryKey: ['cadets'], queryFn: api.listCadets })
 export const useLicenses = (days = 90) => useQuery({ queryKey: ['licenses', days], queryFn: () => api.listLicenses(days) })
 
@@ -304,6 +309,13 @@ export function useShippingMutations() {
     saveStint: useMutation({ mutationFn: (s: CrewStintInput) => api.saveCrewStint(s), onSuccess: crewDone }),
     deleteStint: useMutation({ mutationFn: (id: string) => api.deleteCrewStint(id), onSuccess: crewDone }),
     disembark: useMutation({ mutationFn: ({ id, input }: { id: string; input: DisembarkInput }) => api.disembark(id, input), onSuccess: crewDone }),
+    saveRotation: useMutation({ mutationFn: (r: CrewRotationInput) => api.saveRotation(r), onSuccess: () => invalidate(['rotations']) }),
+    completeRotation: useMutation({
+      mutationFn: ({ id, input }: { id: string; input?: { date?: string; port?: string } }) => api.completeRotation(id, input),
+      onSuccess: () => invalidate(['rotations'], ['crew'], ['vessels'], ['reports']),
+    }),
+    cancelRotation: useMutation({ mutationFn: (id: string) => api.cancelRotation(id), onSuccess: () => invalidate(['rotations']) }),
+    deleteRotation: useMutation({ mutationFn: (id: string) => api.deleteRotation(id), onSuccess: () => invalidate(['rotations']) }),
     saveCadet: useMutation({ mutationFn: (c: CadetInput) => api.saveCadet(c), onSuccess: () => invalidate(['cadets']) }),
     moveCadet: useMutation({
       mutationFn: ({ id, stage, note }: { id: string; stage: CadetStage; note?: string }) => api.moveCadet(id, stage, note),

@@ -10,6 +10,7 @@ import {
   Megaphone,
   Inbox,
   Settings,
+  Ship,
   UserSearch,
   Users,
   type LucideIcon,
@@ -25,6 +26,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/app/employees', label: 'Employees', icon: Users },
       { to: '/app/attendance', label: 'Attendance & DTR', icon: Clock },
+      { to: '/app/fleet', label: 'Fleet & Crew', icon: Ship },
       { to: '/app/requests', label: 'Requests', icon: Inbox },
       { to: '/app/recruitment', label: 'Recruitment', icon: UserSearch },
     ],

@@ -1,5 +1,5 @@
 # Production deploy: every push to `main` builds with the PRODUCTION API URL
-# and deploys to Cloudflare Workers (pay.aznar.app, see wrangler.jsonc).
+# and deploys to Cloudflare Workers (apay.aznar.app, see wrangler.jsonc).
 #
 # Secrets live in the GitHub "production" environment
 # (Settings > Environments > production):
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://pay.aznar.app
+      url: https://apay.aznar.app
     steps:
       - uses: actions/checkout@v4
 

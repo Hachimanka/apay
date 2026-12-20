@@ -27,6 +27,38 @@ export function EmployeePicker({
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+
+  /*
+   * The menu is portaled outside any open dialog, and Radix's scroll lock cancels wheel/touch scrolling outside the
+   * dialog — so the list always scrolls itself (default cancelled so it never double-scrolls outside a dialog).
+   */
+  useEffect(() => {
+    const ul = listRef.current
+    if (!open || !ul) return
+    let lastY = 0
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      ul.scrollTop += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * ul.clientHeight : e.deltaY
+    }
+    const onTouchStart = (e: TouchEvent) => {
+      lastY = e.touches[0]?.clientY ?? 0
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      e.preventDefault()
+      const y = e.touches[0]?.clientY ?? lastY
+      ul.scrollTop += lastY - y
+      lastY = y
+    }
+    ul.addEventListener('wheel', onWheel, { passive: false })
+    ul.addEventListener('touchstart', onTouchStart, { passive: true })
+    ul.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => {
+      ul.removeEventListener('wheel', onWheel)
+      ul.removeEventListener('touchstart', onTouchStart)
+      ul.removeEventListener('touchmove', onTouchMove)
+    }
+  }, [open, coords !== null])
 
   const selected = useMemo(() => employees.find((e) => e.id === value) ?? null, [employees, value])
 
@@ -173,6 +205,7 @@ export function EmployeePicker({
 
             {/* Scrollable rich employee options */}
             <ul
+              ref={listRef}
               style={{ maxHeight: coords.maxListHeight }}
               className="overflow-y-auto p-1.5 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]"
             >

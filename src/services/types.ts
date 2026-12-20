@@ -19,7 +19,8 @@ export type User = {
   permissions?: import('@/lib/permissions').Permission[]
 }
 
-export type Session = { token: string; user: User }
+/** `mustChangePassword`: signed in with a temporary password; APAY shows only the change-password screen until it is replaced */
+export type Session = { token: string; user: User; mustChangePassword?: boolean }
 
 export type EmploymentStatus = 'active' | 'on_leave' | 'resigned'
 
@@ -313,6 +314,38 @@ export type CrewStintInput = {
 }
 export type DisembarkInput = { date: string; port: string; reason: DisembarkReason; remarks?: string; transferTo?: { vesselId: string; rank?: string } }
 
+export type CrewRotationStatus = 'planned' | 'completed' | 'cancelled'
+/** A crew change planned for a date: who joins (empty = open slot) and whom they relieve */
+export type CrewRotation = {
+  id: string
+  vesselId: string
+  vesselName?: string
+  rank: string
+  plannedDate: string
+  port: string
+  joiningEmployeeId?: string
+  joiningName?: string
+  joiningNo?: string
+  relievesId?: string
+  relievesName?: string
+  relievesRank?: string
+  relievesDaysAboard?: number
+  status: CrewRotationStatus
+  overdue: boolean
+  stintId?: string
+  remarks: string
+}
+export type CrewRotationInput = {
+  id?: string
+  vesselId: string
+  rank: string
+  plannedDate: string
+  port: string
+  joiningEmployeeId: string | null
+  relievesId: string | null
+  remarks: string
+}
+
 export type CadetStage = 'applicant' | 'screening' | 'accepted' | 'onboard' | 'completed' | 'hired' | 'dropped'
 export type Cadet = {
   id: string
@@ -563,6 +596,8 @@ export type AuditEntry = { id: string; at: string; actor: string; action: string
 
 export interface ApayApi {
   login(email: string, password: string): Promise<Session>
+  /** Replace a temporary password; returns a fresh token (clears mustChangePassword) */
+  changePassword(currentPassword: string, newPassword: string): Promise<{ token: string; mustChangePassword: false }>
   /** Emails a one-time reset link if the address belongs to an APAY (HR) account; resolves the same either way */
   requestPasswordReset(email: string): Promise<void>
   resetPassword(token: string, password: string): Promise<void>
@@ -629,6 +664,12 @@ export interface ApayApi {
   saveCrewStint(input: CrewStintInput): Promise<CrewStint>
   deleteCrewStint(id: string): Promise<void>
   disembark(id: string, input: DisembarkInput): Promise<{ closed: CrewStint; next?: CrewStint }>
+  listRotations(status?: CrewRotationStatus | 'all'): Promise<CrewRotation[]>
+  saveRotation(input: CrewRotationInput): Promise<CrewRotation>
+  /** Carry out the crew change (relieved disembarks, joiner embarks) */
+  completeRotation(id: string, input?: { date?: string; port?: string }): Promise<CrewRotation>
+  cancelRotation(id: string): Promise<CrewRotation>
+  deleteRotation(id: string): Promise<void>
   listCadets(): Promise<Cadet[]>
   saveCadet(input: CadetInput): Promise<Cadet>
   moveCadet(id: string, stage: CadetStage, note?: string): Promise<Cadet>

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import * as DM from '@radix-ui/react-dropdown-menu'
@@ -219,9 +219,45 @@ function readCollapsed() {
   }
 }
 
+/**
+ * Spreads the sidebar links to exactly fill the screen height: no scrollbar on short screens, no empty gap on tall ones.
+ * Measures the nav's fixed content (icons, text, labels) and gives the leftover height to link padding and group gaps.
+ */
+const MIN_PAD = 1
+const MAX_PAD = 14
+function useFitPadding(itemCount: number, groupCount: number, collapsed: boolean) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const [pad, setPad] = useState(5)
+  // Each item has padding above and below; each gap between groups is 1.5× the padding
+  const k = 2 * itemCount + 1.5 * Math.max(0, groupCount - 1)
+
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const nav = navRef.current
+    if (!box || !nav) return
+    const fit = () => {
+      const cs = getComputedStyle(box)
+      const avail = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      const cur = Number(nav.dataset.pad)
+      const fixed = nav.offsetHeight - cur * k
+      const next = Math.floor(Math.max(MIN_PAD, Math.min(MAX_PAD, (avail - fixed) / k)) * 4) / 4
+      if (Math.abs(next - cur) >= 0.25) setPad(next)
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    ro.observe(nav)
+    return () => ro.disconnect()
+  }, [k, collapsed])
+
+  return { boxRef, navRef, pad }
+}
+
 function Sidebar() {
   const groups = useVisibleGroups()
   const [collapsed, setCollapsed] = useState(readCollapsed)
+  const fit = useFitPadding(groups.reduce((n, g) => n + g.items.length, 0), groups.length, collapsed)
 
   const toggle = () =>
     setCollapsed((c) => {
@@ -266,8 +302,11 @@ function Sidebar() {
         </button>
 
         {/* Fluid vertical rhythm adapts cleanly to any screen height without awkward gaps or scrollbars */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-[clamp(16px,2.6vh,28px)] pb-[clamp(8px,1.4vh,16px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <nav className="flex flex-col gap-[clamp(8px,1.8vh,22px)]">
+        <div
+          ref={fit.boxRef}
+          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <nav ref={fit.navRef} data-pad={fit.pad} className="flex flex-col" style={{ gap: fit.pad * 1.5 }}>
             {groups.map((g, i) => (
               <div key={g.label}>
                 {collapsed ? (
@@ -277,9 +316,9 @@ function Sidebar() {
                     {g.label}
                   </p>
                 )}
-                <div className="space-y-0.5">
+                <div>
                   {g.items.map((item) => (
-                    <SideLink key={item.to} {...item} collapsed={collapsed} />
+                    <SideLink key={item.to} {...item} collapsed={collapsed} pad={fit.pad} />
                   ))}
                 </div>
               </div>
@@ -313,16 +352,17 @@ function Sidebar() {
   )
 }
 
-function SideLink({ to, label, icon: Icon, end, collapsed }: NavItem & { collapsed?: boolean }) {
+function SideLink({ to, label, icon: Icon, end, collapsed, pad }: NavItem & { collapsed?: boolean; pad: number }) {
   return (
     <NavLink
       to={to}
       end={end}
       title={collapsed ? label : undefined}
       aria-label={collapsed ? label : undefined}
+      style={{ paddingBlock: pad }}
       className={({ isActive }) =>
         cn(
-          'group flex items-center gap-2.5 rounded-lg py-[clamp(4px,0.75vh,8.5px)] text-[12.5px] leading-[17px] font-medium transition-all duration-200 xl:text-[13px] xl:leading-[18px] 2xl:text-[13.5px] 2xl:leading-5',
+          'group flex items-center gap-2.5 rounded-lg text-[12.5px] leading-[17px] font-medium transition-[background-color,color,transform,box-shadow] duration-200 xl:text-[13px] xl:leading-[18px] 2xl:text-[13.5px] 2xl:leading-5',
           collapsed ? 'justify-center px-0' : 'px-3',
           isActive
             ? 'bg-primary text-white shadow-[0_6px_16px_-6px_rgb(21_87_224/0.6)]'

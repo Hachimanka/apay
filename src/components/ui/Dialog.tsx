@@ -8,16 +8,27 @@ type DialogProps = {
   title: string
   description?: string
   children: ReactNode
+  /** Wider modal on desktop */
+  wide?: boolean
 }
 
 /** Bottom sheet on phones, centered modal on desktop. */
-export function Dialog({ open, onOpenChange, title, description, children }: DialogProps) {
+/** The EmployeePicker menu is portaled outside the dialog; interacting with it must not close the dialog */
+const inPickerMenu = (e: Event) => {
+  if ((e.target as HTMLElement | null)?.closest?.('[data-employee-picker-menu]')) e.preventDefault()
+}
+
+export function Dialog({ open, onOpenChange, title, description, children, wide }: DialogProps) {
   return (
     <RD.Root open={open} onOpenChange={onOpenChange}>
       <RD.Portal>
         <RD.Overlay className="fixed inset-0 z-50 bg-navy/40 backdrop-blur-sm dark:bg-black/60" />
         {/* Bottom padding: 1.5rem, or the phone home-bar inset when larger — same as AZONE (a plain safe-area class would set it to 0 on desktop) */}
-        <RD.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-3xl bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-float sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl">
+        <RD.Content
+          onPointerDownOutside={inPickerMenu}
+          onFocusOutside={inPickerMenu}
+          className={`fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-3xl bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-float sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'} sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl`}
+        >
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>
               <RD.Title className="text-lg font-bold text-navy">{title}</RD.Title>

@@ -3,8 +3,11 @@ export function downloadCsv(filename: string, rows: Record<string, string | numb
   if (!rows.length) return
   const headers = Object.keys(rows[0])
   const escape = (v: string | number) => {
-    const s = String(v)
-    return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
+    let s = String(v)
+    // Formula injection: text a user typed (name, reason, comment) starting with = + - @ would run as a formula in Excel.
+    // Real numbers (e.g. -1500.00) are left as they are.
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^-?\d[\d,]*(\.\d+)?$/.test(s)) s = `'${s}`
+    return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
   }
   const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => escape(r[h] ?? '')).join(','))].join('\r\n')
   const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))

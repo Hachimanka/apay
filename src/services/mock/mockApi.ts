@@ -14,7 +14,7 @@ import type {
 } from '../types'
 import * as db from './data'
 import { movementFor, recordConfigs } from '@/features/employees/records'
-import type { Cadet, CrewStint, EmployeeProfileInput, EmployeeRecord, FilingKind, FinalPay, Holiday, Loan, PayEntry, PayslipEmail, Shift, Vessel } from '../types'
+import type { Cadet, CrewRotation, CrewStint, EmployeeProfileInput, EmployeeRecord, FilingKind, FinalPay, Holiday, Loan, PayEntry, PayslipEmail, Shift, Vessel } from '../types'
 
 /** Holiday calendar and shift codes (demo only). The official list mirrors aznar-api src/lib/holidays.ts (2027 shown). */
 const officialHolidays: Holiday[] = [
@@ -165,9 +165,17 @@ export const mockApi: ApayApi = {
     return wait(undefined, 600)
   },
 
-  async login(email) {
+  async login(email, password) {
     actor = 'Ana Cruz'
-    return wait({ token: `mock.${btoa(email)}`, user: { id: 'usr_hr', name: 'Ana Cruz', email, role: 'hr', title: 'HR Manager' } }, 600)
+    // Demo: a password starting with "temp" behaves like an HR-issued temporary password
+    return wait(
+      { token: `mock.${btoa(email)}`, user: { id: 'usr_hr', name: 'Ana Cruz', email, role: 'hr', title: 'HR Manager' }, mustChangePassword: /^temp/i.test(password) },
+      600,
+    )
+  },
+  async changePassword(currentPassword, newPassword) {
+    if (currentPassword === newPassword) throw new ApiError('Choose a password different from your current one')
+    return wait({ token: `mock.changed.${Date.now()}`, mustChangePassword: false as const }, 600)
   },
 
   listEmployees: () => wait(db.employees.map((e) => ({ ...e, avatarVersion: demoPhoto(e.id) ? '2026-10-01T00:00:00.000Z' : null }))),
@@ -579,6 +587,72 @@ export const mockApi: ApayApi = {
       : undefined
     return wait({ closed: s, next })
   },
+  listRotations: (status = 'planned') =>
+    wait(
+      rotations
+        .filter((r) => status === 'all' || r.status === status)
+        .map((r) => ({ ...r, overdue: r.status === 'planned' && r.plannedDate < manilaToday() }))
+        .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate)),
+    ),
+  async saveRotation(input) {
+    const existing = rotations.find((r) => r.id === input.id)
+    if (existing && existing.status !== 'planned') throw new ApiError('Only a planned crew change can be edited', 409)
+    const joiner = db.employees.find((e) => e.id === input.joiningEmployeeId)
+    const relieved = crew.find((c) => c.id === input.relievesId)
+    const r: CrewRotation = {
+      ...input,
+      id: input.id ?? `cr_${Date.now()}`,
+      vesselName: vessels.find((v) => v.id === input.vesselId)?.name,
+      joiningEmployeeId: input.joiningEmployeeId ?? undefined,
+      joiningName: joiner?.fullName,
+      joiningNo: joiner?.employeeNo,
+      relievesId: input.relievesId ?? undefined,
+      relievesName: relieved?.employeeName,
+      relievesRank: relieved?.rank,
+      relievesDaysAboard: relieved?.days,
+      status: 'planned',
+      overdue: false,
+    }
+    if (existing) Object.assign(existing, r)
+    else rotations.push(r)
+    return wait(r)
+  },
+  async completeRotation(id, input = {}) {
+    const r = rotations.find((x) => x.id === id)
+    if (!r) throw new ApiError('Crew change not found', 404)
+    if (r.status !== 'planned') throw new ApiError(`This crew change is already ${r.status}`, 409)
+    if (!r.joiningEmployeeId) throw new ApiError('Line up who is joining first', 400)
+    const date = input.date ?? r.plannedDate
+    const port = input.port ?? r.port
+    const relieved = crew.find((c) => c.id === r.relievesId && c.aboard)
+    if (relieved) Object.assign(relieved, { disembarkDate: date, disembarkPort: port, disembarkReason: 'end_of_contract', aboard: false })
+    const elsewhere = crew.find((c) => c.employeeId === r.joiningEmployeeId && c.aboard)
+    if (elsewhere) Object.assign(elsewhere, { disembarkDate: date, disembarkPort: port, disembarkReason: 'transfer', aboard: false })
+    const stint = await mockApi.saveCrewStint({
+      employeeId: r.joiningEmployeeId,
+      vesselId: r.vesselId,
+      rank: r.rank,
+      embarkDate: date,
+      embarkPort: port,
+      disembarkDate: null,
+      disembarkPort: '',
+      disembarkReason: null,
+      remarks: r.remarks,
+    })
+    Object.assign(r, { status: 'completed', plannedDate: date, port, stintId: stint.id })
+    return wait(r)
+  },
+  async cancelRotation(id) {
+    const r = rotations.find((x) => x.id === id)
+    if (!r) throw new ApiError('Crew change not found', 404)
+    r.status = 'cancelled'
+    return wait(r)
+  },
+  async deleteRotation(id) {
+    const i = rotations.findIndex((x) => x.id === id)
+    if (i >= 0) rotations.splice(i, 1)
+    await wait(null)
+  },
   listCadets: () => wait(cadets),
   async saveCadet(input) {
     const existing = cadets.find((c) => c.id === input.id)
@@ -822,6 +896,7 @@ const vessels: Vessel[] = [
 ]
 const crew: CrewStint[] = []
 const cadets: Cadet[] = []
+const rotations: CrewRotation[] = []
 const finalPays: FinalPay[] = []
 
 /** Demo AZONE requests (in the real app employees file these under AZONE → Requests). */

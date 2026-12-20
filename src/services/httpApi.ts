@@ -36,6 +36,7 @@ const json = (body: unknown) => JSON.stringify(body)
 /** Real aznar-api adapter — APAY routes live under /apay, auth under /auth. */
 export const httpApi: ApayApi = {
   login: (email, password) => request<Session>('/auth/login', { method: 'POST', body: json({ email, password, app: 'apay' }) }),
+  changePassword: (currentPassword, newPassword) => request('/apay/me/password', { method: 'POST', body: json({ currentPassword, newPassword }) }),
   requestPasswordReset: (email) => request('/auth/apay/forgot-password', { method: 'POST', body: json({ email }) }),
   resetPassword: (token, password) => request('/auth/apay/reset-password', { method: 'POST', body: json({ token, password }) }),
 
@@ -104,6 +105,12 @@ export const httpApi: ApayApi = {
     id ? request(`/apay/crew/${id}`, { method: 'PUT', body: json(input) }) : request('/apay/crew', { method: 'POST', body: json(input) }),
   deleteCrewStint: (id) => request(`/apay/crew/${id}`, { method: 'DELETE' }),
   disembark: (id, input) => request(`/apay/crew/${id}/disembark`, { method: 'POST', body: json(input) }),
+  listRotations: (status = 'planned') => request(`/apay/rotations?status=${status}`),
+  saveRotation: ({ id, ...input }) =>
+    id ? request(`/apay/rotations/${id}`, { method: 'PUT', body: json(input) }) : request('/apay/rotations', { method: 'POST', body: json(input) }),
+  completeRotation: (id, input = {}) => request(`/apay/rotations/${id}/complete`, { method: 'POST', body: json(input) }),
+  cancelRotation: (id) => request(`/apay/rotations/${id}/cancel`, { method: 'POST' }),
+  deleteRotation: (id) => request(`/apay/rotations/${id}`, { method: 'DELETE' }),
   listCadets: () => request('/apay/cadets'),
   saveCadet: ({ id, ...input }) =>
     id ? request(`/apay/cadets/${id}`, { method: 'PUT', body: json(input) }) : request('/apay/cadets', { method: 'POST', body: json(input) }),

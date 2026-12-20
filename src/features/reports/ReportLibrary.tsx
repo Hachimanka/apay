@@ -81,7 +81,9 @@ export const reportMeta: Record<string, { title: string; text: string; icon: Luc
   cadets: { title: 'Cadetship', text: 'Cadets by stage with sea-service progress.', icon: GraduationCap },
 }
 
-const activeGroups = ['Workforce', 'Attendance', 'Government', 'Payroll'] as const
+const activeGroups = ['Workforce', 'Attendance', 'Government', 'Payroll', 'Shipping'] as const
+/** License expiry lives in FleetWatch */
+const hiddenReports = new Set(['license-expiry'])
 type GroupFilter = 'All' | (typeof activeGroups)[number]
 const PAGE_SIZE = 20
 
@@ -93,6 +95,7 @@ const groupStyle: Record<string, { iconBg: string; pill: string }> = {
     pill: 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300',
   },
   Payroll: { iconBg: 'bg-warning-50 text-warning', pill: 'bg-warning-50 text-warning' },
+  Shipping: { iconBg: 'bg-danger-50 text-danger', pill: 'bg-danger-50 text-danger' },
 }
 
 export function formatCell(v: ReportCell, type: ReportColumn['type']) {
@@ -119,9 +122,8 @@ export function ReportLibrary() {
 
   useDetailCrumb(open ? (reportMeta[open.key]?.title ?? open.key) : undefined)
 
-  // Exclude Shipping/Crew reports per workspace configuration
   const catalog = useMemo(
-    () => (data ?? []).filter((r) => (activeGroups as readonly string[]).includes(r.group)),
+    () => (data ?? []).filter((r) => (activeGroups as readonly string[]).includes(r.group) && !hiddenReports.has(r.key)),
     [data],
   )
 
