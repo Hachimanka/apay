@@ -1,8 +1,53 @@
 import { z } from 'zod'
+import type { Company } from '@/lib/companies'
 import { manilaToday } from '@/lib/timeRecords'
 
+/** Office departments (ASC, EBASCO & TSTI). */
+export const officeDepartments = [
+  'Accounting',
+  'Audit',
+  'Marketing',
+  'HR',
+  'Purchasing',
+  'Treasury',
+  'IT',
+  'Inventory',
+  'Teller',
+] as const
+
+/** Registered vessels per legal owner — mirrors FleetWatch's VESSEL_OWNERS. */
+export const vesselsByCompany: Record<Company, readonly string[]> = {
+  ASC: ['Alexander 1', 'Manoling 1', 'Manoling 3 (LCT)', 'Manoling 5', 'Manoling 6', 'Manoling 7'],
+  EBASCO: ['Melrivic 1', 'Melrivic 2', 'Melrivic 7', 'Water Taxi'],
+  TSTI: ['Manoling 2 (LCT)'],
+}
+
+export const allVessels: string[] = [
+  ...vesselsByCompany.ASC,
+  ...vesselsByCompany.EBASCO,
+  ...vesselsByCompany.TSTI,
+].sort((a, b) => a.localeCompare(b))
+
+/**
+ * Vessels for a company. When `liveVessels` has loaded from Fleet & Crew, use that authoritative list
+ * (so newly added, renamed, sold, or deleted vessels stay in sync). Falls back to FleetWatch defaults before load
+ * or when listing vessels across all companies (`includeAll`).
+ */
+export function vesselsForCompany(company?: Company | null, liveVessels?: readonly string[], includeAll?: boolean): string[] {
+  if (includeAll || !company) {
+    return [...new Set([...allVessels, ...(liveVessels ?? [])])].sort((a, b) => a.localeCompare(b))
+  }
+  const source = liveVessels !== undefined ? liveVessels : (vesselsByCompany[company] ?? [])
+  return [...new Set(source)].sort((a, b) => a.localeCompare(b))
+}
+
+/** Departments available for a company (office departments + company vessels). */
+export function departmentsForCompany(company?: Company | null, liveVessels?: readonly string[]): string[] {
+  return [...officeDepartments, ...vesselsForCompany(company, liveVessels)]
+}
+
 /** Shared by the Add employee page and the Edit employee dialog. */
-export const departments = ['IT Department', 'HR Department', 'Finance', 'Operations', 'Sales & Marketing', 'Customer Service']
+export const departments: string[] = [...officeDepartments, ...allVessels]
 export const employmentTypes = ['Regular', 'Probationary', 'Contractual'] as const
 export const taxStatuses = ['S', 'ME', 'S1', 'ME1', 'ME2'] as const
 export type TaxStatus = (typeof taxStatuses)[number]
@@ -22,7 +67,7 @@ export const taxStatusOptions = (current?: TaxStatus): TaxStatus[] =>
   current && current !== 'S' && current !== 'ME' ? ['S', 'ME', current] : ['S', 'ME']
 
 export const employeeSchema = z.object({
-  employeeNo: z.string().trim().min(3, 'Required'),
+  employeeNo: z.string().trim().min(1, 'Required').max(30, 'Too long'),
   firstName: z.string().trim().min(1, 'Required'),
   lastName: z.string().trim().min(1, 'Required'),
   email: z.email('Enter a valid work email'),
@@ -60,7 +105,7 @@ export const parseSkills = (text: string) => [...new Set(text.split(',').map((s)
 
 export const newEmployeeDefaults = (): Partial<EmployeeFormValues> => ({
   employeeNo: '', // filled with the next number in sequence once the employee list loads
-  department: departments[0],
+  department: officeDepartments[0],
   employmentType: 'Probationary',
   status: 'active',
   taxStatus: 'S',

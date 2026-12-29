@@ -327,8 +327,8 @@ export function AttritionView({ report, year, mode }: { report: Report; year: st
                 <ComposedChart data={parsed} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <defs>
                     <linearGradient id="headcountFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#1557e0" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#1557e0" stopOpacity={0.01} />
+                      <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="var(--color-line)" />
@@ -365,10 +365,10 @@ export function AttritionView({ report, year, mode }: { report: Report; year: st
                     type="monotone"
                     dataKey="end"
                     name="End headcount"
-                    stroke="#1557e0"
+                    stroke="var(--color-primary)"
                     strokeWidth={2.5}
                     fill="url(#headcountFill)"
-                    dot={{ r: 3, fill: '#1557e0', strokeWidth: 0 }}
+                    dot={{ r: 3, fill: 'var(--color-primary)', strokeWidth: 0 }}
                     activeDot={{ r: 5 }}
                   />
                   <Bar yAxisId="moves" dataKey="hires" name="Hires" fill="#16a34a" radius={[4, 4, 0, 0]} maxBarSize={18} />

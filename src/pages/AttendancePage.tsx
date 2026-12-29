@@ -1,5 +1,5 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowDown,
@@ -56,7 +56,7 @@ export function AttendancePage() {
   const [picked, setPicked] = useState<string[]>([])
 
   return (
-    <div className="space-y-3.5">
+    <div className="flex flex-1 flex-col gap-3.5">
       {/* Compact header with inline view switcher */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
@@ -146,7 +146,7 @@ function CutoffSummary({ picked, onPick }: { picked: string[]; onPick: (ids: str
   const loading = isLoading || !periodId
 
   return (
-    <div className="space-y-3.5">
+    <div className="flex flex-1 flex-col gap-3.5">
       {/* Unified period & actions bar */}
       <div className="card flex flex-col gap-2.5 p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -303,7 +303,14 @@ function CutoffSummary({ picked, onPick }: { picked: string[]; onPick: (ids: str
                       <Avatar name={r.name} className="size-8 shrink-0 text-[11px]" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate font-semibold text-navy group-hover:text-primary">{r.name}</span>
+                          <Link
+                            to={`/app/attendance/employee/${r.employeeId}${period?.start ? `?month=${period.start.slice(0, 7)}` : ''}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title="Open 1-month attendance calendar & DTR"
+                            className="truncate font-semibold text-navy transition hover:text-primary hover:underline"
+                          >
+                            {r.name}
+                          </Link>
                           {(r.source === 'manual' || r.source === 'upload') && (
                             <Badge size="sm" tone="violet">
                               {sourceBadge[r.source]}
@@ -392,7 +399,13 @@ function CutoffSummary({ picked, onPick }: { picked: string[]; onPick: (ids: str
                     <div className="flex min-w-0 items-center gap-2.5">
                       <Avatar name={r.name} className="size-8 shrink-0 text-[11px]" />
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-bold text-navy">{r.name}</p>
+                        <Link
+                          to={`/app/attendance/employee/${r.employeeId}${period?.start ? `?month=${period.start.slice(0, 7)}` : ''}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="block truncate text-[13px] font-bold text-navy hover:text-primary hover:underline"
+                        >
+                          {r.name}
+                        </Link>
                         <p className="truncate text-[11px] text-muted">
                           {r.employeeNo} · {r.department}
                         </p>
@@ -450,7 +463,7 @@ function CutoffSummary({ picked, onPick }: { picked: string[]; onPick: (ids: str
 
       {/* Centered pagination (20 per page, matching Employees page) */}
       {filtered.length > PAGE_SIZE && (
-        <nav aria-label="Pagination" className="flex flex-col items-center gap-1.5 pt-1">
+        <nav aria-label="Pagination" className="mt-auto flex flex-col items-center gap-1.5 pt-4">
           <div className="flex items-center gap-1.5">
             <button
               type="button"

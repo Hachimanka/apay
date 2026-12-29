@@ -142,7 +142,7 @@ export function PayslipsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-1 flex-col gap-4">
       {/* Compact Header with Custom Cut-off Picker & Export */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>

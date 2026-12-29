@@ -33,6 +33,31 @@ export function punchError(p: Punches): string | null {
   return prev - first >= 24 * 60 ? 'Shift is 24 hours or longer' : null
 }
 
+/** Minutes rendered from time in to time out, less the break (same rule as the API). Invalid or no time out = 0. */
+export function renderedMinutes(p: Punches): number {
+  if (!p.timeIn || !p.timeOut || punchError(p)) return 0
+  let offset = 0
+  let prev = -1
+  const at: Partial<Record<PunchKey, number>> = {}
+  for (const k of punchKeys) {
+    const v = p[k]
+    if (!v) continue
+    const [h, m] = v.split(':').map(Number)
+    let t = h * 60 + m + offset
+    if (t <= prev) {
+      offset = 24 * 60
+      t += offset
+    }
+    prev = t
+    at[k] = t
+  }
+  const brk = at.breakOut !== undefined && at.breakIn !== undefined ? at.breakIn - at.breakOut : 0
+  return Math.max(0, at.timeOut! - at.timeIn! - brk)
+}
+
+/** 485 → "8h 05m" */
+export const formatMinutes = (min: number) => (min ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m` : '—')
+
 export const samePunches = (a: Punches, b: Punches) => punchKeys.every((k) => (a[k] ?? null) === (b[k] ?? null))
 
 /* ------------------------------- Reading cells ------------------------------- */

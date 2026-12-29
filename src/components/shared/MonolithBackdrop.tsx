@@ -7,11 +7,11 @@ export function MonolithBackdrop({ className }: { className?: string }) {
     <div aria-hidden className={className ?? 'pointer-events-none fixed inset-0 overflow-hidden select-none'}>
       {/* Soft drifting aurora light orbs */}
       <div
-        className="absolute -top-[18vh] -left-[12vw] size-[56vmax] rounded-full bg-[radial-gradient(circle,rgba(21,87,224,0.22)_0%,rgba(21,87,224,0.06)_45%,transparent_72%)] blur-3xl will-change-transform dark:bg-[radial-gradient(circle,rgba(58,115,238,0.30)_0%,rgba(58,115,238,0.08)_46%,transparent_72%)]"
+        className="absolute -top-[18vh] -left-[12vw] size-[56vmax] rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--color-primary)_22%,transparent)_0%,color-mix(in_srgb,var(--color-primary)_6%,transparent)_45%,transparent_72%)] blur-3xl will-change-transform dark:bg-[radial-gradient(circle,color-mix(in_srgb,var(--color-primary)_30%,transparent)_0%,color-mix(in_srgb,var(--color-primary)_8%,transparent)_46%,transparent_72%)]"
         style={{ animation: 'auth-orb-a 18s ease-in-out infinite' }}
       />
       <div
-        className="absolute -right-[14vw] -bottom-[20vh] size-[52vmax] rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.22)_0%,rgba(21,87,224,0.05)_48%,transparent_72%)] blur-3xl will-change-transform dark:bg-[radial-gradient(circle,rgba(14,165,233,0.22)_0%,rgba(58,115,238,0.06)_48%,transparent_72%)]"
+        className="absolute -right-[14vw] -bottom-[20vh] size-[52vmax] rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--color-primary-400)_22%,transparent)_0%,color-mix(in_srgb,var(--color-primary)_5%,transparent)_48%,transparent_72%)] blur-3xl will-change-transform dark:bg-[radial-gradient(circle,color-mix(in_srgb,var(--color-primary-400)_22%,transparent)_0%,color-mix(in_srgb,var(--color-primary)_6%,transparent)_48%,transparent_72%)]"
         style={{ animation: 'auth-orb-b 22s ease-in-out infinite' }}
       />
       <div

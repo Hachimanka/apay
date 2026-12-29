@@ -48,23 +48,19 @@ import {
   useDeleteAnnouncementComment,
   useEmployees,
   useSaveAnnouncement,
+  useVessels,
 } from '@/services/queries'
 import type { Announcement, AnnouncementCategory } from '@/services/types'
 import { useAuth } from '@/store/auth'
+import { useCompany } from '@/store/company'
+import { companyMeta } from '@/lib/companies'
+import { DepartmentOptions } from '@/features/employees/DepartmentOptions'
+import { departmentsForCompany } from '@/features/employees/employeeForm'
 import { can } from '@/lib/permissions'
 import { formatDate } from '@/lib/format'
 import { announcementImageDataUrl } from '@/lib/image'
 import { manilaToday } from '@/lib/timeRecords'
 import { cn } from '@/lib/cn'
-
-const DEFAULT_DEPARTMENTS = [
-  'IT Department',
-  'HR Department',
-  'Finance',
-  'Operations',
-  'Sales & Marketing',
-  'Customer Service',
-]
 
 const CATEGORIES: AnnouncementCategory[] = ['HR', 'General', 'Policy', 'Event']
 
@@ -111,6 +107,8 @@ function audienceLabel(audience: string) {
 export function AnnouncementsPage() {
   const { data, isLoading } = useAnnouncements()
   const { data: employees } = useEmployees()
+  const { data: liveVessels } = useVessels()
+  const company = useCompany((s) => s.company)
   const save = useSaveAnnouncement()
   const remove = useDeleteAnnouncement()
   const role = useAuth((s) => s.session?.user.role)
@@ -129,7 +127,8 @@ export function AnnouncementsPage() {
 
   const departmentOptions = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const d of DEFAULT_DEPARTMENTS) counts.set(d, 0)
+    const liveVesselNames = liveVessels !== undefined ? liveVessels.filter((v) => v.status !== 'sold').map((v) => v.name) : undefined
+    for (const d of departmentsForCompany(company, liveVesselNames)) counts.set(d, 0)
     for (const e of employees ?? []) {
       if (e.status === 'resigned' || !e.department) continue
       counts.set(e.department, (counts.get(e.department) ?? 0) + 1)
@@ -138,7 +137,7 @@ export function AnnouncementsPage() {
       if (a.audience && a.audience !== 'all' && !counts.has(a.audience)) counts.set(a.audience, 0)
     }
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-  }, [employees, announcements])
+  }, [company, liveVessels, employees, announcements])
 
   const activeHeadcount = useMemo(
     () => (employees ?? []).filter((e) => e.status !== 'resigned').length,
@@ -187,6 +186,7 @@ export function AnnouncementsPage() {
       displayUntil: a.displayUntil ?? null,
       imageUrl: a.imageUrl ?? null,
       imageMode: a.imageMode ?? 'background',
+      allCompanies: a.company == null,
       status: nextStatus,
     })
     if (viewing?.id === a.id) setViewing({ ...a, status: nextStatus })
@@ -1114,6 +1114,7 @@ const schema = z
     displayUntil: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a valid date'), z.literal('')]).optional(),
     imageUrl: z.string().nullable().optional(),
     imageMode: z.enum(['background', 'poster']),
+    allCompanies: z.boolean(),
   })
   .superRefine((v, ctx) => {
     const hasImage = Boolean(v.imageUrl)
@@ -1139,6 +1140,7 @@ function AnnouncementDialog({
   onClose: () => void
 }) {
   const save = useSaveAnnouncement()
+  const company = useCompany((s) => s.company)
   const userName = useAuth((s) => s.session?.user.name ?? 'HR')
   const [mobileTab, setMobileTab] = useState<'write' | 'preview'>('write')
   const [imageError, setImageError] = useState<string | null>(null)
@@ -1163,8 +1165,9 @@ function AnnouncementDialog({
           displayUntil: item.displayUntil ?? '',
           imageUrl: item.imageUrl ?? null,
           imageMode: item.imageMode ?? 'background',
+          allCompanies: item.company == null,
         }
-      : { category: 'HR', title: '', body: '', audience: 'all', displayUntil: '', imageUrl: null, imageMode: 'background' },
+      : { category: 'HR', title: '', body: '', audience: 'all', displayUntil: '', imageUrl: null, imageMode: 'background', allCompanies: false },
   })
 
   const values = watch()
@@ -1322,14 +1325,26 @@ function AnnouncementDialog({
                       <option value="all">
                         All employees{totalActive > 0 ? ` (${totalActive})` : ''}
                       </option>
-                      {departments.map(([d, count]) => (
-                        <option key={d} value={d}>
-                          {d}
-                          {count > 0 ? ` (${count})` : ''}
-                        </option>
-                      ))}
+                      <DepartmentOptions
+                        company={company}
+                        allCompanies={values.allCompanies}
+                        current={values.audience === 'all' ? undefined : values.audience}
+                        counts={new Map(departments)}
+                      />
                     </Select>
                   </div>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg/50 px-3 py-2.5 sm:col-span-full">
+                    <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" {...register('allCompanies')} />
+                    <span>
+                      <span className="block text-xs font-bold text-navy">Post to all companies</span>
+                      <span className="block text-[11px] text-muted">
+                        {values.allCompanies
+                          ? 'Employees across all companies will see this.'
+                          : `Only ${company ? companyMeta[company].short : 'this company'}’s employees will see this.`}
+                      </span>
+                    </span>
+                  </label>
                 </div>
 
                 {/* Optional Display Until Date + Quick Presets */}

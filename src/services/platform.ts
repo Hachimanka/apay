@@ -9,13 +9,15 @@ import { request } from './httpApi'
 import type { Permission } from '@/lib/permissions'
 import type { Role } from './types'
 import { useAuth } from '@/store/auth'
+import { useCompany } from '@/store/company'
+import type { Company } from '@/lib/companies'
 
 /* ----------------------------------- Types ----------------------------------- */
 
 export type OtherRole = Exclude<Role, 'hr'>
 export type RoleMatrix = Record<OtherRole, Permission[]>
 export type StaffAccount = { id: string; name: string; email: string; title: string; role: Role; active: boolean; employeeId: string | null; lastLoginAt: string | null }
-export type AccessInfo = { permissions: Permission[]; matrix: RoleMatrix; accounts: StaffAccount[] }
+export type AccessInfo = { permissions: Permission[]; permissionLabels?: Record<string, string>; matrix: RoleMatrix; accounts: StaffAccount[] }
 
 export type PrivacySettings = { noticeVersion: string; notice: string; retentionYears: number }
 export type PrivacyOverview = {
@@ -107,7 +109,7 @@ const live = <T,>(fn: () => Promise<T>, fallback: () => T) => (isMockApi ? Promi
 const write = <T,>(fn: () => Promise<T>) => (isMockApi ? (demoError() as Promise<T>) : fn())
 
 export const platformApi = {
-  me: () => request<{ role: Role; permissions: Permission[] }>('/apay/me'),
+  me: () => request<{ role: Role; permissions: Permission[]; companies: Company[] }>('/apay/me'),
   access: () => live(() => request<AccessInfo>('/apay/access'), demo.access),
   saveRoles: (m: RoleMatrix) => write(() => request<{ matrix: RoleMatrix }>('/apay/access/roles', { method: 'PUT', body: json(m) })),
   addAccount: (input: { name: string; email: string; title: string; role: Role }) =>
@@ -169,7 +171,11 @@ export function useRefreshPermissions() {
   const signedIn = useAuth((s) => !!s.session)
   const { data } = useQuery({ queryKey: ['me'], queryFn: platformApi.me, enabled: signedIn && !isMockApi, staleTime: 30_000, refetchOnWindowFocus: true })
   useEffect(() => {
-    if (data) setPermissions(data.permissions)
+    if (!data) return
+    setPermissions(data.permissions, data.companies)
+    // Access to the company in use was taken away: back to the picker
+    const active = useCompany.getState().company
+    if (active && data.companies && !data.companies.includes(active)) useCompany.getState().clear()
   }, [data, setPermissions])
 }
 

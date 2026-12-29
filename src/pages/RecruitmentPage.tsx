@@ -36,12 +36,13 @@ import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
-import { departments } from '@/features/employees/employeeForm'
+import { DepartmentOptions } from '@/features/employees/DepartmentOptions'
 import { can } from '@/lib/permissions'
 import { formatDate, formatPeso } from '@/lib/format'
 import { manilaToday } from '@/lib/timeRecords'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/store/auth'
+import { useCompany } from '@/store/company'
 import {
   applicantStages,
   preEmploymentDocs,
@@ -769,6 +770,7 @@ function ApplicantDialog({ applicant: a, canManage, onClose, onEdit }: { applica
 }
 
 function ApplicantForm({ initial, onClose }: { initial: ApplicantInput; onClose: () => void }) {
+  const company = useCompany((s) => s.company)
   const { save } = useApplicantMutations()
   const [v, setV] = useState<ApplicantInput>(() => toInput(initial))
   const set = (patch: Partial<ApplicantInput>) => setV({ ...v, ...patch })
@@ -856,9 +858,7 @@ function ApplicantForm({ initial, onClose }: { initial: ApplicantInput; onClose:
                   <Field label="Department">
                     <Select value={v.department} onChange={(e) => set({ department: e.target.value })}>
                       <option value="">Select department…</option>
-                      {departments.map((d) => (
-                        <option key={d}>{d}</option>
-                      ))}
+                      <DepartmentOptions company={company} current={v.department} />
                     </Select>
                   </Field>
                   <Field label="Source">

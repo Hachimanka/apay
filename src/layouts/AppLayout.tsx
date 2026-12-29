@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import * as DM from '@radix-ui/react-dropdown-menu'
@@ -16,19 +16,35 @@ import { InstallButton } from '@/components/pwa/InstallButton'
 import { useAuth } from '@/store/auth'
 import { applyTheme, toggleThemeFromElement, useTheme } from '@/store/theme'
 import { useBreadcrumb } from '@/store/breadcrumb'
-import { can, roleLabels } from '@/lib/permissions'
+import { canAny, roleLabels } from '@/lib/permissions'
 import { cn } from '@/lib/cn'
 import { mobileTabs, navGroups, type NavItem } from './nav'
 import { useRefreshPermissions } from '@/services/platform'
+import { useLeaves, useOvertime, useRequests } from '@/services/queries'
+import { useCompany } from '@/store/company'
+import { CompanySwitcher } from './CompanySwitcher'
+
+function usePendingRequestsCount() {
+  const { data: leaves } = useLeaves()
+  const { data: overtime } = useOvertime()
+  const { data: requests } = useRequests()
+  return useMemo(() => {
+    const pendingLeaves = (leaves ?? []).filter((l) => l.status === 'pending').length
+    const pendingOt = (overtime ?? []).filter((o) => !o.requestId && o.status === 'pending').length
+    const pendingReqs = (requests ?? []).filter((r) => r.status === 'pending').length
+    return pendingLeaves + pendingOt + pendingReqs
+  }, [leaves, overtime, requests])
+}
 
 function useVisibleGroups() {
   const role = useAuth((s) => s.session?.user.role)
   useAuth((s) => s.session?.user.permissions) // re-render when access rights change
-  return navGroups.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(role, i.permission)) })).filter((g) => g.items.length > 0)
+  return navGroups.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || canAny(role, i.permission)) })).filter((g) => g.items.length > 0)
 }
 
 export function AppLayout() {
   const location = useLocation()
+  const company = useCompany((s) => s.company)
   const revealPhase = useWorkspaceReveal((s) => s.phase)
   useApplyTheme()
   useRefreshPermissions()
@@ -45,13 +61,14 @@ export function AppLayout() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="relative min-w-0 flex-1 px-3.5 pt-4 pb-24 sm:px-5 sm:pt-5 lg:px-5 lg:pt-5 lg:pb-8 xl:px-6">
+        <main className="relative flex min-w-0 flex-1 flex-col px-3.5 pt-4 pb-24 sm:px-5 sm:pt-5 lg:px-5 lg:pt-5 lg:pb-8 xl:px-6">
           <motion.div
-            key={location.pathname}
+            // Switching company remounts every screen, so nothing of the previous company stays on screen
+            key={`${company}:${location.pathname}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.2 }}
-            className="w-full"
+            className="flex w-full flex-1 flex-col"
           >
             <Suspense fallback={<ModuleSkeleton />}>
               <Outlet />
@@ -114,7 +131,10 @@ function Topbar() {
       <header className="safe-top sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-xl print:hidden">
         <div className="flex h-14 items-center justify-between px-3.5 sm:px-5 lg:h-[clamp(48px,6.5vh,66px)] lg:px-5 xl:px-6">
           {/* The logo lives in the sidebar on desktop; phones/tablets have no sidebar, so it stays here. */}
-          <Logo to="/app" className="origin-left scale-90 lg:hidden" />
+          <div className="flex items-center gap-1 lg:hidden">
+            <Logo to="/app" className="origin-left scale-90" />
+            <CompanySwitcher variant="compact" />
+          </div>
           <PageBreadcrumbs />
 
           <div className="flex items-center gap-1 sm:gap-2.5">
@@ -257,6 +277,7 @@ function useFitPadding(itemCount: number, groupCount: number, collapsed: boolean
 function Sidebar() {
   const groups = useVisibleGroups()
   const [collapsed, setCollapsed] = useState(readCollapsed)
+  const pendingRequests = usePendingRequestsCount()
   const fit = useFitPadding(groups.reduce((n, g) => n + g.items.length, 0), groups.length, collapsed)
 
   const toggle = () =>
@@ -270,6 +291,7 @@ function Sidebar() {
     })
 
   const user = useAuth((s) => s.session?.user)
+  const company = useCompany((s) => s.company)
 
   return (
     <div
@@ -290,13 +312,18 @@ function Sidebar() {
           )}
         </div>
 
+        {/* The company APAY is working in, with the switch menu */}
+        <div className={cn('shrink-0 px-3 pt-1 pb-1', collapsed && 'flex justify-center px-2')}>
+          <CompanySwitcher variant={collapsed ? 'collapsed' : 'sidebar'} />
+        </div>
+
         <button
           type="button"
           onClick={toggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!collapsed}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute top-[clamp(12px,calc(3.25vh-12px),21px)] -right-3 z-10 flex size-6 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-700 text-white shadow-[0_6px_16px_-6px_rgb(21_87_224/0.7)] ring-4 ring-bg transition hover:scale-110 focus:outline-none focus-visible:ring-primary-200"
+          className="absolute top-[clamp(12px,calc(3.25vh-12px),21px)] -right-3 z-10 flex size-6 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-700 text-white shadow-[0_6px_16px_-6px_color-mix(in_srgb,var(--color-primary)_70%,transparent)] ring-4 ring-bg transition hover:scale-110 focus:outline-none focus-visible:ring-primary-200"
         >
           <ChevronLeft className={cn('size-3.5 transition-transform duration-300', collapsed && 'rotate-180')} strokeWidth={2.5} />
         </button>
@@ -318,7 +345,13 @@ function Sidebar() {
                 )}
                 <div>
                   {g.items.map((item) => (
-                    <SideLink key={item.to} {...item} collapsed={collapsed} pad={fit.pad} />
+                    <SideLink
+                      key={item.to}
+                      {...item}
+                      collapsed={collapsed}
+                      pad={fit.pad}
+                      badge={item.to === '/app/requests' ? pendingRequests : 0}
+                    />
                   ))}
                 </div>
               </div>
@@ -339,7 +372,9 @@ function Sidebar() {
             ) : (
               <div className="flex items-center justify-between gap-2 rounded-xl bg-bg/80 px-2.5 py-1.5">
                 <div className="min-w-0">
-                  <p className="truncate text-[11.5px] font-semibold text-navy">{roleLabels[user.role]} Workspace</p>
+                  <p className="truncate text-[11.5px] font-semibold text-navy">
+                    {company ?? ''} · {roleLabels[user.role]} Workspace
+                  </p>
                   <p className="truncate text-[10px] text-muted">Synced with AZONE</p>
                 </div>
                 <span className="size-2 shrink-0 rounded-full bg-success" title="Live connection" />
@@ -352,26 +387,48 @@ function Sidebar() {
   )
 }
 
-function SideLink({ to, label, icon: Icon, end, collapsed, pad }: NavItem & { collapsed?: boolean; pad: number }) {
+function SideLink({ to, label, icon: Icon, end, collapsed, pad, badge = 0 }: NavItem & { collapsed?: boolean; pad: number; badge?: number }) {
+  const title = collapsed ? (badge > 0 ? `${label} (${badge} pending)` : label) : undefined
   return (
     <NavLink
       to={to}
       end={end}
-      title={collapsed ? label : undefined}
-      aria-label={collapsed ? label : undefined}
+      title={title}
+      aria-label={title}
       style={{ paddingBlock: pad }}
       className={({ isActive }) =>
         cn(
           'group flex items-center gap-2.5 rounded-lg text-[12.5px] leading-[17px] font-medium transition-[background-color,color,transform,box-shadow] duration-200 xl:text-[13px] xl:leading-[18px] 2xl:text-[13.5px] 2xl:leading-5',
           collapsed ? 'justify-center px-0' : 'px-3',
           isActive
-            ? 'bg-primary text-white shadow-[0_6px_16px_-6px_rgb(21_87_224/0.6)]'
+            ? 'bg-primary text-white shadow-[0_6px_16px_-6px_color-mix(in_srgb,var(--color-primary)_60%,transparent)]'
             : cn('text-ink hover:bg-primary-50 hover:text-primary', !collapsed && 'hover:translate-x-0.5'),
         )
       }
     >
-      <Icon className="size-4 shrink-0 2xl:size-[17px]" />
-      {!collapsed && <span className="truncate">{label}</span>}
+      {({ isActive }) => (
+        <>
+          <span className="relative shrink-0">
+            <Icon className="size-4 shrink-0 2xl:size-[17px]" />
+            {collapsed && badge > 0 && (
+              <span className="absolute -top-1 -right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-0.5 text-[9px] leading-none font-bold text-white ring-2 ring-surface tabular-nums dark:text-slate-950">
+                {badge > 9 ? '9+' : badge}
+              </span>
+            )}
+          </span>
+          {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
+          {!collapsed && badge > 0 && (
+            <span
+              className={cn(
+                'rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums',
+                isActive ? 'bg-white/25 text-white' : 'bg-warning text-white dark:text-slate-950',
+              )}
+            >
+              {badge > 99 ? '99+' : badge}
+            </span>
+          )}
+        </>
+      )}
     </NavLink>
   )
 }
@@ -380,6 +437,7 @@ function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false)
   const location = useLocation()
   const groups = useVisibleGroups()
+  const pendingRequests = usePendingRequestsCount()
   const inMore = !mobileTabs.some((t) => (t.end ? location.pathname === t.to : location.pathname.startsWith(t.to)))
 
   return (
@@ -403,7 +461,14 @@ function BottomNav() {
             onClick={() => setMoreOpen(true)}
             className={cn('flex flex-col items-center justify-center gap-1 text-[11px] font-semibold', inMore ? 'text-primary' : 'text-muted')}
           >
-            <Ellipsis className="size-5" />
+            <span className="relative">
+              <Ellipsis className="size-5" />
+              {pendingRequests > 0 && (
+                <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[9px] leading-none font-bold text-white tabular-nums dark:text-slate-950">
+                  {pendingRequests > 99 ? '99+' : pendingRequests}
+                </span>
+              )}
+            </span>
             More
           </button>
         </div>
@@ -415,19 +480,27 @@ function BottomNav() {
             <div key={g.label}>
               <p className="mb-2 text-[11px] font-bold tracking-wider text-muted uppercase">{g.label}</p>
               <div className="grid grid-cols-3 gap-2">
-                {g.items.map(({ to, label, icon: Icon }) => (
-                  <Link
-                    key={to}
-                    to={to}
-                    onClick={() => setMoreOpen(false)}
-                    className="card card-hover flex flex-col items-center gap-2 p-3 text-center text-[11px] font-semibold text-navy"
-                  >
-                    <span className="flex size-9 items-center justify-center rounded-full bg-primary-50 text-primary">
-                      <Icon className="size-4" />
-                    </span>
-                    {label}
-                  </Link>
-                ))}
+                {g.items.map(({ to, label, icon: Icon }) => {
+                  const badge = to === '/app/requests' ? pendingRequests : 0
+                  return (
+                    <Link
+                      key={to}
+                      to={to}
+                      onClick={() => setMoreOpen(false)}
+                      className="card card-hover relative flex flex-col items-center gap-2 p-3 text-center text-[11px] font-semibold text-navy"
+                    >
+                      {badge > 0 && (
+                        <span className="absolute top-2 right-2 rounded-full bg-warning px-1.5 py-0.5 text-[10px] leading-none font-bold text-white tabular-nums dark:text-slate-950">
+                          {badge > 99 ? '99+' : badge}
+                        </span>
+                      )}
+                      <span className="flex size-9 items-center justify-center rounded-full bg-primary-50 text-primary">
+                        <Icon className="size-4" />
+                      </span>
+                      {label}
+                    </Link>
+                  )
+                })}
               </div>
             </div>
           ))}

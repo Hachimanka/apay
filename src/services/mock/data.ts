@@ -1,4 +1,4 @@
-import { addDays, endOfMonth, format, isWeekend, startOfMonth } from 'date-fns'
+import { addDays, format, isWeekend } from 'date-fns'
 import type {
   Adjustment,
   Announcement,
@@ -28,30 +28,30 @@ const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 /* --------------------------------- Employees --------------------------------- */
 
 const people: [string, string, string, string, number][] = [
-  ['Leonard', 'Forrosuelo', 'IT Department', 'Software Engineer', 50000],
-  ['Maria', 'Santos', 'IT Department', 'IT Manager', 95000],
-  ['Jose', 'Reyes', 'Finance', 'Finance Manager', 88000],
-  ['Ana', 'Cruz', 'HR Department', 'HR Manager', 82000],
-  ['Mark', 'Bautista', 'Operations', 'Operations Supervisor', 45000],
-  ['Kristine', 'Villanueva', 'Finance', 'Payroll Specialist', 38000],
-  ['Paolo', 'Garcia', 'Sales & Marketing', 'Account Executive', 32000],
-  ['Jasmine', 'Mendoza', 'Customer Service', 'CS Team Lead', 30000],
-  ['Rafael', 'Ramos', 'Operations', 'Logistics Coordinator', 26000],
-  ['Camille', 'Aquino', 'HR Department', 'Recruitment Specialist', 34000],
-  ['Miguel', 'Torres', 'IT Department', 'Systems Administrator', 48000],
-  ['Patricia', 'Flores', 'Sales & Marketing', 'Marketing Associate', 28000],
-  ['Joshua', 'Navarro', 'Operations', 'Warehouse Staff', 18500],
-  ['Bea', 'Castillo', 'Customer Service', 'CS Representative', 21000],
-  ['Carlo', 'Domingo', 'Finance', 'Accountant', 42000],
-  ['Nicole', 'Lim', 'Sales & Marketing', 'Sales Manager', 78000],
-  ['Gabriel', 'Tan', 'IT Department', 'QA Engineer', 40000],
-  ['Andrea', 'Del Rosario', 'Customer Service', 'CS Representative', 21000],
-  ['Ramon', 'Fernandez', 'Operations', 'Driver', 19000],
-  ['Sofia', 'Gonzales', 'HR Department', 'HR Associate', 27000],
-  ['Luis', 'Pascual', 'Operations', 'Warehouse Staff', 18500],
-  ['Hannah', 'Rivera', 'Finance', 'Billing Associate', 25000],
-  ['Daniel', 'Ocampo', 'Sales & Marketing', 'Account Executive', 32000],
-  ['Erika', 'Salazar', 'IT Department', 'UI/UX Designer', 45000],
+  ['Leonard', 'Forrosuelo', 'IT', 'Software Engineer', 50000],
+  ['Maria', 'Santos', 'IT', 'IT Manager', 95000],
+  ['Jose', 'Reyes', 'Accounting', 'Accounting Manager', 88000],
+  ['Ana', 'Cruz', 'HR', 'HR Manager', 82000],
+  ['Mark', 'Bautista', 'Inventory', 'Inventory Supervisor', 45000],
+  ['Kristine', 'Villanueva', 'Accounting', 'Payroll Specialist', 38000],
+  ['Paolo', 'Garcia', 'Marketing', 'Account Executive', 32000],
+  ['Jasmine', 'Mendoza', 'Teller', 'Teller Team Lead', 30000],
+  ['Rafael', 'Ramos', 'Inventory', 'Logistics Coordinator', 26000],
+  ['Camille', 'Aquino', 'HR', 'Recruitment Specialist', 34000],
+  ['Miguel', 'Torres', 'IT', 'Systems Administrator', 48000],
+  ['Patricia', 'Flores', 'Marketing', 'Marketing Associate', 28000],
+  ['Joshua', 'Navarro', 'Inventory', 'Warehouse Staff', 18500],
+  ['Bea', 'Castillo', 'Teller', 'Teller', 21000],
+  ['Carlo', 'Domingo', 'Accounting', 'Accountant', 42000],
+  ['Nicole', 'Lim', 'Marketing', 'Marketing Manager', 78000],
+  ['Gabriel', 'Tan', 'IT', 'QA Engineer', 40000],
+  ['Andrea', 'Del Rosario', 'Teller', 'Teller', 21000],
+  ['Ramon', 'Fernandez', 'Inventory', 'Driver', 19000],
+  ['Sofia', 'Gonzales', 'HR', 'HR Associate', 27000],
+  ['Luis', 'Pascual', 'Inventory', 'Warehouse Staff', 18500],
+  ['Hannah', 'Rivera', 'Accounting', 'Billing Associate', 25000],
+  ['Daniel', 'Ocampo', 'Marketing', 'Account Executive', 32000],
+  ['Erika', 'Salazar', 'IT', 'UI/UX Designer', 45000],
 ]
 
 export const employees: Employee[] = people.map(([firstName, lastName, department, position, salary], i) => {
@@ -83,9 +83,12 @@ export const employees: Employee[] = people.map(([firstName, lastName, departmen
 /* ---------------------------------- Periods ---------------------------------- */
 
 function cutoffContaining(date: Date) {
-  return date.getDate() <= 15
-    ? { start: startOfMonth(date), end: new Date(date.getFullYear(), date.getMonth(), 15) }
-    : { start: new Date(date.getFullYear(), date.getMonth(), 16), end: endOfMonth(date) }
+  const y = date.getFullYear()
+  const m = date.getMonth()
+  const d = date.getDate()
+  if (d <= 10) return { start: new Date(y, m - 1, 26), end: new Date(y, m, 10) }
+  if (d <= 25) return { start: new Date(y, m, 11), end: new Date(y, m, 25) }
+  return { start: new Date(y, m, 26), end: new Date(y, m + 1, 10) }
 }
 
 function previousCutoff(c: { start: Date }) {
@@ -93,6 +96,8 @@ function previousCutoff(c: { start: Date }) {
 }
 
 function periodLabel(start: Date, end: Date) {
+  if (start.getFullYear() !== end.getFullYear()) return `${format(start, 'MMM d, yyyy')} – ${format(end, 'MMM d, yyyy')}`
+  if (start.getMonth() !== end.getMonth()) return `${format(start, 'MMM d')} – ${format(end, 'MMM d, yyyy')}`
   return `${format(start, 'MMM d')} – ${format(end, 'd, yyyy')}`
 }
 
@@ -242,7 +247,7 @@ export const overtime: OvertimeRequest[] = [
     id: 'ot_1',
     employeeId: 'emp_001',
     employeeName: 'Leonard Forrosuelo',
-    department: 'IT Department',
+    department: 'IT',
     date: daysAgo(1),
     hours: 3,
     kind: 'regular',
@@ -253,7 +258,7 @@ export const overtime: OvertimeRequest[] = [
     id: 'ot_2',
     employeeId: 'emp_011',
     employeeName: 'Miguel Torres',
-    department: 'IT Department',
+    department: 'IT',
     date: daysAgo(1),
     hours: 4,
     kind: 'restDay',
@@ -264,7 +269,7 @@ export const overtime: OvertimeRequest[] = [
     id: 'ot_3',
     employeeId: 'emp_005',
     employeeName: 'Mark Bautista',
-    department: 'Operations',
+    department: 'Inventory',
     date: daysAgo(2),
     hours: 2,
     kind: 'regular',
@@ -275,7 +280,7 @@ export const overtime: OvertimeRequest[] = [
     id: 'ot_4',
     employeeId: 'emp_009',
     employeeName: 'Rafael Ramos',
-    department: 'Operations',
+    department: 'Inventory',
     date: daysAgo(5),
     hours: 3,
     kind: 'regular',
@@ -286,7 +291,7 @@ export const overtime: OvertimeRequest[] = [
     id: 'ot_5',
     employeeId: 'emp_008',
     employeeName: 'Jasmine Mendoza',
-    department: 'Customer Service',
+    department: 'Teller',
     date: daysAgo(8),
     hours: 2,
     kind: 'regular',
@@ -297,7 +302,7 @@ export const overtime: OvertimeRequest[] = [
     id: 'ot_6',
     employeeId: 'emp_013',
     employeeName: 'Joshua Navarro',
-    department: 'Operations',
+    department: 'Inventory',
     date: daysAgo(9),
     hours: 8,
     kind: 'regularHoliday',
@@ -311,7 +316,7 @@ export const leaves: LeaveRecord[] = [
     id: 'lv_1',
     employeeId: 'emp_001',
     employeeName: 'Leonard Forrosuelo',
-    department: 'IT Department',
+    department: 'IT',
     type: 'vacation',
     start: iso(addDays(today, 12)),
     end: iso(addDays(today, 13)),
@@ -323,7 +328,7 @@ export const leaves: LeaveRecord[] = [
     id: 'lv_2',
     employeeId: 'emp_020',
     employeeName: 'Sofia Gonzales',
-    department: 'HR Department',
+    department: 'HR',
     type: 'unpaid',
     start: daysAgo(1),
     end: iso(addDays(today, 10)),
@@ -335,7 +340,7 @@ export const leaves: LeaveRecord[] = [
     id: 'lv_3',
     employeeId: 'emp_014',
     employeeName: 'Bea Castillo',
-    department: 'Customer Service',
+    department: 'Teller',
     type: 'sick',
     start: daysAgo(3),
     end: daysAgo(3),
@@ -347,7 +352,7 @@ export const leaves: LeaveRecord[] = [
     id: 'lv_4',
     employeeId: 'emp_012',
     employeeName: 'Patricia Flores',
-    department: 'Sales & Marketing',
+    department: 'Marketing',
     type: 'vacation',
     start: daysAgo(15),
     end: daysAgo(13),
@@ -359,7 +364,7 @@ export const leaves: LeaveRecord[] = [
     id: 'lv_5',
     employeeId: 'emp_019',
     employeeName: 'Ramon Fernandez',
-    department: 'Operations',
+    department: 'Inventory',
     type: 'emergency',
     start: daysAgo(20),
     end: daysAgo(20),
@@ -371,7 +376,7 @@ export const leaves: LeaveRecord[] = [
     id: 'lv_6',
     employeeId: 'emp_021',
     employeeName: 'Luis Pascual',
-    department: 'Operations',
+    department: 'Inventory',
     type: 'unpaid',
     start: daysAgo(25),
     end: daysAgo(24),
@@ -389,7 +394,7 @@ export const announcements: Announcement[] = [
     category: 'HR',
     title: 'Company Holiday Schedule',
     body: 'The company holiday schedule for the remainder of the year has been released. Holiday pay is computed automatically by APAY.',
-    author: 'HR Department',
+    author: 'HR',
     publishedAt: addDays(today, -1).toISOString(),
     status: 'published',
     audience: 'all',
@@ -399,7 +404,7 @@ export const announcements: Announcement[] = [
     category: 'Policy',
     title: 'Updated Leave Policy',
     body: 'Effective next month, vacation leave must be filed at least 5 working days in advance.',
-    author: 'HR Department',
+    author: 'HR',
     publishedAt: addDays(today, -7).toISOString(),
     status: 'published',
     audience: 'all',
@@ -408,7 +413,7 @@ export const announcements: Announcement[] = [
     id: 'an_32',
     category: 'General',
     title: '13th Month Pay Schedule',
-    body: 'The 13th month pay will be released together with the December 1–15 payroll.',
+    body: 'The 13th month pay will be released together with the December 11–25 payroll.',
     author: 'Payroll',
     publishedAt: today.toISOString(),
     status: 'draft',
@@ -421,8 +426,8 @@ export const announcements: Announcement[] = [
 export const settings: PayrollSettings = {
   companyName: 'Aznar',
   payFrequency: 'semi-monthly',
-  firstCutoff: { start: 1, end: 15, payDay: 15 },
-  secondCutoff: { start: 16, end: 31, payDay: 'last' },
+  firstCutoff: { start: 26, end: 10, payDay: 10 },
+  secondCutoff: { start: 11, end: 25, payDay: 25 },
   graceMinutes: 5,
   roundLateTo: 1,
   requireTwoStepApproval: true,

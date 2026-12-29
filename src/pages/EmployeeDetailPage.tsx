@@ -6,6 +6,7 @@ import {
   Award,
   Banknote,
   BriefcaseBusiness,
+  CalendarDays,
   Check,
   ChevronDown,
   FileCheck2,
@@ -17,6 +18,7 @@ import {
   Laptop,
   Lock,
   Mail,
+  ArrowLeftRight,
   Pencil,
   Presentation,
   ShieldCheck,
@@ -49,7 +51,10 @@ import { LoanLedger } from '@/features/loans/LoanLedger'
 import { SeaServiceSection } from '@/features/crew/SeaServiceSection'
 import { FinalPaySection } from '@/features/employees/FinalPaySection'
 import { EmployeeDialog } from '@/features/employees/EmployeeDialog'
+import { TransferDialog } from '@/features/employees/TransferDialog'
 import { RecordSection } from '@/features/employees/RecordSection'
+import { EmployeeMonthlyDtr } from '@/features/attendance/EmployeeMonthlyDtr'
+import { manilaToday } from '@/lib/timeRecords'
 import { civilStatusLabels, daysToExpiry, genderLabels, payBasisLabels } from '@/features/employees/records'
 
 function tenure(hireDate: string) {
@@ -63,6 +68,7 @@ function tenure(hireDate: string) {
 /** The employee's 201 file, one tab per area. The tab lives in the URL (?tab=) so it survives reloads and can be linked. */
 const tabs: { id: string; label: string; icon: LucideIcon; kinds: EmployeeRecordKind[] }[] = [
   { id: 'overview', label: 'Overview', icon: UserRound, kinds: [] },
+  { id: 'attendance', label: 'Attendance', icon: CalendarDays, kinds: [] },
   { id: 'family', label: 'Family', icon: Users, kinds: ['child'] },
   { id: 'background', label: 'Education & work', icon: GraduationCap, kinds: ['education', 'employment_history'] },
   { id: 'development', label: 'Development', icon: Award, kinds: ['certification', 'training', 'appraisal'] },
@@ -81,6 +87,8 @@ export function EmployeeDetailPage() {
   const { data: e, isError } = useEmployee(id)
   const { data: records } = useEmployeeRecords(id)
   const [editing, setEditing] = useState(false)
+  const [transferring, setTransferring] = useState(false)
+  const [attMonth, setAttMonth] = useState(() => manilaToday().slice(0, 7))
   const [params, setParams] = useSearchParams()
   const activeTab = tabs.find((t) => t.id === params.get('tab')) ?? tabs[0]
   const tab = activeTab.id
@@ -179,10 +187,21 @@ export function EmployeeDetailPage() {
 
           {/* Right: Primary action */}
           {canManage && (
-            <div className="shrink-0">
-              <Button size="sm" className="h-9 w-full px-4 text-xs sm:w-auto sm:text-[13px]" onClick={() => setEditing(true)}>
+            <div className="flex shrink-0 gap-2">
+              <Button size="sm" className="h-9 flex-1 px-4 text-xs sm:flex-none sm:text-[13px]" onClick={() => setEditing(true)}>
                 <Pencil className="size-3.5" /> Edit employee
               </Button>
+              {e.status !== 'resigned' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 px-3 text-xs sm:text-[13px]"
+                  onClick={() => setTransferring(true)}
+                  title="Transfer to another company"
+                >
+                  <ArrowLeftRight className="size-3.5" /> Transfer
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -259,7 +278,7 @@ export function EmployeeDetailPage() {
               className={cn(
                 'inline-flex flex-auto items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10.5px] font-semibold whitespace-nowrap transition lg:text-[11px] xl:px-2.5 xl:text-xs 2xl:px-3 2xl:text-[13px]',
                 on
-                  ? 'bg-primary text-white shadow-[0_6px_14px_-6px_rgb(21_87_224/0.6)]'
+                  ? 'bg-primary text-white shadow-[0_6px_14px_-6px_color-mix(in_srgb,var(--color-primary)_60%,transparent)]'
                   : 'text-muted hover:bg-primary-50 hover:text-primary',
               )}
             >
@@ -281,6 +300,7 @@ export function EmployeeDetailPage() {
 
       <div role="tabpanel">
         {tab === 'overview' && <Overview e={e} />}
+        {tab === 'attendance' && <EmployeeMonthlyDtr employeeId={e.id} month={attMonth} onMonthChange={setAttMonth} embedded />}
         {tab === 'family' && (
           <div className="grid gap-4 lg:grid-cols-2">
             <Section icon={Users} title="Spouse & civil status">
@@ -318,6 +338,7 @@ export function EmployeeDetailPage() {
       </div>
 
       {editing && <EmployeeDialog employee={e} onClose={() => setEditing(false)} />}
+      {transferring && <TransferDialog employee={e} onClose={() => setTransferring(false)} />}
     </div>
   )
 }

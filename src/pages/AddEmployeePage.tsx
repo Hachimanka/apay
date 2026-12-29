@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Copy,
   Landmark,
-  Lock,
   Smartphone,
   UserPlus,
   UserRound,
@@ -20,14 +19,16 @@ import {
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
-import { useCreateEmployee, useEmployees } from '@/services/queries'
+import { useCreateEmployee, useEmployees, useVessels } from '@/services/queries'
 import type { NewEmployeeResult } from '@/services/types'
 import { useApplicants } from '@/services/platform'
 import { useDetailCrumb } from '@/store/breadcrumb'
+import { useCompany } from '@/store/company'
 import { dailyRate } from '@/lib/payroll'
 import { formatPeso } from '@/lib/format'
+import { DepartmentOptions } from '@/features/employees/DepartmentOptions'
 import {
-  departments,
+  departmentsForCompany,
   employeeSchema,
   employmentTypes,
   newEmployeeDefaults,
@@ -43,6 +44,7 @@ const noExtras: Extras = { bankName: '', bankAccount: '', sss: '', philhealth: '
 /** Add an employee to the payroll master and create their AZONE login in the same step. */
 export function AddEmployeePage() {
   useDetailCrumb('Add employee')
+  const company = useCompany((s) => s.company)
   const create = useCreateEmployee()
   const [created, setCreated] = useState<NewEmployeeResult | null>(null)
   const [extras, setExtras] = useState<Extras>(noExtras)
@@ -55,31 +57,29 @@ export function AddEmployeePage() {
     formState: { errors },
   } = useForm<EmployeeFormValues>({ resolver: zodResolver(employeeSchema), defaultValues: newEmployeeDefaults() })
 
-  // Employee No. is always the next in the company sequence (with the hire year); HR can't type over it
+  // Optional sequence suggestion for brand-new hires; HR can type any existing company Employee ID directly
   const employees = useEmployees()
+  const vessels = useVessels()
   const hireDate = watch('hireDate')
-  const employeeNo = watch('employeeNo')
   const suggested = employees.data
     ? nextEmployeeNo(
         employees.data.map((e) => e.employeeNo),
         hireDate,
       )
     : null
-  useEffect(() => {
-    if (suggested) setValue('employeeNo', suggested, { shouldValidate: !!errors.employeeNo })
-  }, [suggested, setValue, errors.employeeNo])
 
   // Hiring from Recruitment (?applicant=…): start from what the application already has
   const applicantId = useSearchParams()[0].get('applicant') ?? undefined
   const applicant = useApplicants().data?.find((a) => a.id === applicantId)
   useEffect(() => {
     if (!applicant) return
+    const liveVesselNames = vessels.data ? vessels.data.filter((v) => v.status !== 'sold').map((v) => v.name) : undefined
     setValue('firstName', applicant.firstName)
     setValue('lastName', applicant.lastName)
     setValue('position', applicant.position)
-    if (departments.includes(applicant.department)) setValue('department', applicant.department)
+    if (departmentsForCompany(company, liveVesselNames).includes(applicant.department)) setValue('department', applicant.department)
     if (applicant.expectedSalary) setValue('monthlyBasic', String(Number(applicant.expectedSalary)))
-  }, [applicant, setValue])
+  }, [applicant, company, vessels.data, setValue])
 
   const basic = watch('monthlyBasic')
   const email = watch('email')
@@ -105,7 +105,7 @@ export function AddEmployeePage() {
         onAddAnother={() => {
           setCreated(null)
           setExtras(noExtras)
-          reset({ ...newEmployeeDefaults(), employeeNo: suggested ?? '' })
+          reset(newEmployeeDefaults())
           create.reset()
         }}
       />
@@ -144,29 +144,31 @@ export function AddEmployeePage() {
           </Section>
 
           <Section icon={BriefcaseBusiness} title="Employment">
-            {/* Shown, not an input: it can't be typed in, focused or clicked */}
-            <div>
-              <span className="mb-1.5 block text-sm font-semibold text-navy">Employee No.</span>
-              <div
-                aria-label="Employee No. (assigned automatically)"
-                className="flex w-full cursor-default items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm font-semibold text-navy tabular-nums select-none"
-              >
-                {employeeNo || <span className="font-normal text-muted">Assigning…</span>}
-                <Lock className="size-4 shrink-0 text-muted" />
+            <Field label="Employee No." error={errors.employeeNo?.message}>
+              <Input
+                autoComplete="off"
+                placeholder={suggested ? `e.g. ${suggested}` : 'Enter employee ID no.'}
+                {...register('employeeNo')}
+              />
+              <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
+                <span>Enter the employee’s existing ID number.</span>
+                {suggested && (
+                  <button
+                    type="button"
+                    onClick={() => setValue('employeeNo', suggested, { shouldValidate: true })}
+                    className="shrink-0 font-semibold text-primary hover:underline"
+                  >
+                    Use next
+                  </button>
+                )}
               </div>
-              <p className="mt-1 text-xs text-muted">Assigned automatically — next in sequence.</p>
-              {errors.employeeNo && !employeeNo && (
-                <p className="mt-1 text-xs font-medium text-danger">Still loading the next number — try again in a moment.</p>
-              )}
-            </div>
+            </Field>
             <Field label="Position" error={errors.position?.message}>
               <Input placeholder="e.g. Accounting Clerk" {...register('position')} />
             </Field>
             <Field label="Department">
               <Select {...register('department')}>
-                {departments.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
+                <DepartmentOptions company={company} />
               </Select>
             </Field>
             <Field label="Employment type">

@@ -25,7 +25,7 @@ export function Pagination({ page, pageSize, totalItems, onPageChange, className
   const end = Math.min((safePage + 1) * pageSize, totalItems)
 
   return (
-    <nav aria-label="Pagination" className={cn('flex flex-col items-center gap-2 pt-2', className)}>
+    <nav aria-label="Pagination" className={cn('mt-auto flex flex-col items-center gap-2 pt-4', className)}>
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -53,7 +53,7 @@ export function Pagination({ page, pageSize, totalItems, onPageChange, className
                 className={cn(
                   'inline-flex size-8.5 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition',
                   item === safePage
-                    ? 'bg-primary text-white shadow-[0_6px_14px_-6px_rgb(21_87_224/0.65)]'
+                    ? 'bg-primary text-white shadow-[0_6px_14px_-6px_color-mix(in_srgb,var(--color-primary)_65%,transparent)]'
                     : 'border border-transparent text-ink hover:border-primary-200 hover:bg-surface hover:text-primary',
                 )}
               >

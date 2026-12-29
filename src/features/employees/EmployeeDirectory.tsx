@@ -112,7 +112,7 @@ export function EmployeeDirectory({ employees, loading, onSelectEmployee }: Empl
     filters.department === 'all' ? employees.length : (departments.find((d) => d.name === filters.department)?.count ?? 0)
 
   return (
-    <div className="space-y-3.5">
+    <div className="flex flex-1 flex-col gap-3.5">
       {/* Single-row toolbar: Search left, polished Department + Status + Sort dropdowns & Export right */}
       <div className="card p-2.5 sm:p-3">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
@@ -307,7 +307,7 @@ export function EmployeeDirectory({ employees, loading, onSelectEmployee }: Empl
 
       {/* Minimal centered pagination (20 per page, no outer card) */}
       {!loading && filtered.length > 0 && (
-        <nav aria-label="Pagination" className="flex flex-col items-center gap-2 pt-2">
+        <nav aria-label="Pagination" className="mt-auto flex flex-col items-center gap-2 pt-4">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -335,7 +335,7 @@ export function EmployeeDirectory({ employees, loading, onSelectEmployee }: Empl
                     className={cn(
                       'inline-flex size-8.5 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition',
                       item === safePage
-                        ? 'bg-primary text-white shadow-[0_6px_14px_-6px_rgb(21_87_224/0.65)]'
+                        ? 'bg-primary text-white shadow-[0_6px_14px_-6px_color-mix(in_srgb,var(--color-primary)_65%,transparent)]'
                         : 'border border-transparent text-ink hover:border-primary-200 hover:bg-surface hover:text-primary',
                     )}
                   >

@@ -37,7 +37,7 @@ let demoQueue: ResetRequest[] = [
     name: 'Leonard Forrosuelo',
     email: 'leonard.forrosuelo@aznar.com',
     employeeNo: 'AZN-2021-0148',
-    department: 'IT Department',
+    department: 'IT',
     requestedAt: new Date(Date.now() - 40 * 60_000).toISOString(),
   },
 ]

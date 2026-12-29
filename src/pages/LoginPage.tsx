@@ -29,10 +29,14 @@ export function LoginPage() {
   const login = useMutation({
     mutationFn: (v: FormValues) => api.login(v.email, v.password),
     onSuccess: (s) => {
-      startWorkspaceReveal(() => {
-        setSession(s)
-        navigate('/app', { replace: true })
-      })
+      // Signing in always continues to the company picker
+      startWorkspaceReveal(
+        () => {
+          setSession(s)
+          navigate('/select-company', { replace: true })
+        },
+        { messages: ['Signing you in…', 'Loading your companies…'], preload: () => import('@/pages/SelectCompanyPage') },
+      )
     },
   })
 
@@ -47,7 +51,7 @@ export function LoginPage() {
   })
   const email = watch('email')
 
-  if (session) return <Navigate to="/app" replace />
+  if (session) return <Navigate to="/select-company" replace />
 
   return (
     <>

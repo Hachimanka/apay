@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Session } from '@/services/types'
+import { useCompany } from './company'
 
 type AuthState = {
   session: Session | null
   setSession: (session: Session) => void
   /** Access rights can change while signed in (HR edits them in Settings) */
-  setPermissions: (permissions: NonNullable<Session['user']['permissions']>) => void
+  setPermissions: (permissions: NonNullable<Session['user']['permissions']>, companies?: NonNullable<Session['user']['companies']>) => void
   logout: () => void
 }
 
@@ -14,9 +15,17 @@ export const useAuth = create<AuthState>()(
   persist(
     (set) => ({
       session: null,
-      setSession: (session) => set({ session }),
-      setPermissions: (permissions) => set((s) => (s.session ? { session: { ...s.session, user: { ...s.session.user, permissions } } } : s)),
-      logout: () => set({ session: null }),
+      // A new sign-in always starts at the company picker
+      setSession: (session) => {
+        useCompany.getState().clear()
+        set({ session })
+      },
+      setPermissions: (permissions, companies) =>
+        set((s) => (s.session ? { session: { ...s.session, user: { ...s.session.user, permissions, ...(companies ? { companies } : {}) } } } : s)),
+      logout: () => {
+        useCompany.getState().clear()
+        set({ session: null })
+      },
     }),
     {
       name: 'apay-auth',

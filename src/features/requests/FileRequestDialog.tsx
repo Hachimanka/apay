@@ -153,7 +153,7 @@ export function FileRequestDialog({ onClose }: { onClose: () => void }) {
                             className={cn(
                               'flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center text-[11.5px] font-semibold transition',
                               active
-                                ? 'border-primary bg-primary text-white shadow-[0_6px_14px_-6px_rgb(21_87_224/0.6)]'
+                                ? 'border-primary bg-primary text-white shadow-[0_6px_14px_-6px_color-mix(in_srgb,var(--color-primary)_60%,transparent)]'
                                 : 'border-line bg-surface text-ink hover:border-primary-200 hover:bg-primary-50/70 hover:text-primary',
                             )}
                           >

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { Skeleton } from '@/components/ui/Misc'
-import { allPermissions, permissionLabels, roleLabels, type Permission } from '@/lib/permissions'
+import { allPermissions, permissionLabel, roleLabels, type Permission } from '@/lib/permissions'
 import { useAccess, useAccessMutations, type OtherRole, type RoleMatrix } from '@/services/platform'
 import type { Role } from '@/services/types'
 import { useAuth } from '@/store/auth'
@@ -27,6 +27,7 @@ export function AccessRights() {
     if (data) setMatrix(data.matrix)
   }, [data])
 
+  const permissions = data?.permissions?.length ? data.permissions : allPermissions
   const dirty = !!data && !!matrix && JSON.stringify(data.matrix) !== JSON.stringify(matrix)
 
   const toggle = (r: OtherRole, p: Permission) =>
@@ -34,8 +35,8 @@ export function AccessRights() {
 
   const toggleAllForRole = (r: OtherRole) => {
     if (!matrix || !isHr) return
-    const allOn = matrix[r].length === allPermissions.length
-    setMatrix({ ...matrix, [r]: allOn ? [] : [...allPermissions] })
+    const allOn = matrix[r].length === permissions.length
+    setMatrix({ ...matrix, [r]: allOn ? [] : [...permissions] })
   }
 
   return (
@@ -95,7 +96,7 @@ export function AccessRights() {
                   </th>
                   {otherRoles.map((r) => {
                     const count = matrix[r].length
-                    const allOn = count === allPermissions.length
+                    const allOn = count === permissions.length
                     return (
                       <th key={r} className="px-2.5 py-3 text-center whitespace-nowrap">
                         <span className="block">{roleLabels[r]}</span>
@@ -111,11 +112,11 @@ export function AccessRights() {
                                 : 'bg-surface text-muted hover:bg-primary-50 hover:text-primary',
                             )}
                           >
-                            {count}/{allPermissions.length}
+                            {count}/{permissions.length}
                           </button>
                         ) : (
                           <span className="mt-0.5 inline-block rounded-full bg-surface px-1.5 py-0.25 text-[9.5px] font-bold text-muted normal-case tabular-nums">
-                            {count}/{allPermissions.length}
+                            {count}/{permissions.length}
                           </span>
                         )}
                       </th>
@@ -124,9 +125,11 @@ export function AccessRights() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {allPermissions.map((p) => (
+                {permissions.map((p) => {
+                  const label = permissionLabel(p, data?.permissionLabels)
+                  return (
                   <tr key={p} className="transition hover:bg-primary-50/30">
-                    <td className="py-2.5 pr-3 pl-5 font-medium text-ink">{permissionLabels[p]}</td>
+                    <td className="py-2.5 pr-3 pl-5 font-medium text-ink">{label}</td>
                     <td className="px-2.5 py-2.5 text-center">
                       <span
                         aria-label="Allowed"
@@ -143,7 +146,7 @@ export function AccessRights() {
                             type="button"
                             role="checkbox"
                             aria-checked={checked}
-                            aria-label={`${roleLabels[r]}: ${permissionLabels[p]}`}
+                            aria-label={`${roleLabels[r]}: ${label}`}
                             disabled={!isHr}
                             onClick={() => toggle(r, p)}
                             className={cn(
@@ -160,7 +163,8 @@ export function AccessRights() {
                       )
                     })}
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
             {saveRoles.isError && <p className="px-5 py-3 text-xs font-medium text-danger">{errorText(saveRoles.error)}</p>}

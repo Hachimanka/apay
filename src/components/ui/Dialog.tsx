@@ -27,7 +27,7 @@ export function Dialog({ open, onOpenChange, title, description, children, wide 
         <RD.Content
           onPointerDownOutside={inPickerMenu}
           onFocusOutside={inPickerMenu}
-          className={`fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-3xl bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-float sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'} sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl`}
+          className={`fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-3xl bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-float [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'} sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl`}
         >
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>

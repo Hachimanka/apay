@@ -7,7 +7,7 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-white shadow-[0_8px_20px_-8px_rgb(21_87_224/0.6)] hover:bg-primary-600',
+        primary: 'bg-primary text-white shadow-[0_8px_20px_-8px_color-mix(in_srgb,var(--color-primary)_60%,transparent)] hover:bg-primary-600',
         outline: 'border border-primary-200 bg-surface text-primary hover:border-primary hover:bg-primary-50',
         soft: 'bg-primary-50 text-primary hover:bg-primary-100',
         ghost: 'text-ink hover:bg-primary-50 hover:text-primary',

@@ -17,6 +17,8 @@ export type User = {
   title: string
   /** What this account may do (from the API's access-rights matrix) */
   permissions?: import('@/lib/permissions').Permission[]
+  /** Companies this account may open (from its company.* permissions) */
+  companies?: import('@/lib/companies').Company[]
 }
 
 /** `mustChangePassword`: signed in with a temporary password; APAY shows only the change-password screen until it is replaced */
@@ -27,6 +29,8 @@ export type EmploymentStatus = 'active' | 'on_leave' | 'resigned'
 export type Employee = {
   id: string
   employeeNo: string
+  /** Employer of record (always the company APAY is working in) */
+  company?: import('@/lib/companies').Company
   firstName: string
   lastName: string
   fullName: string
@@ -221,6 +225,93 @@ export type DailyAttendance = {
 
 export type TimeRecordInput = Punches & { employeeId: string; date: string }
 
+export type EmployeeMonthDayStatus =
+  | 'present'
+  | 'late'
+  | 'partial'
+  | 'absent'
+  | 'incomplete'
+  | 'leave'
+  | 'ob'
+  | 'holiday'
+  | 'rest'
+  | 'upcoming'
+
+export type DutyWindow = 'full' | 'am' | 'pm' | 'short' | null
+
+export type EmployeeMonthlyDay = Punches & {
+  date: string
+  status: EmployeeMonthDayStatus
+  dutyWindow: DutyWindow
+  timeInIso: string | null
+  breakOutIso: string | null
+  breakInIso: string | null
+  timeOutIso: string | null
+  hoursWorked: number
+  lateMinutes: number
+  undertimeMinutes: number
+  overtimeHours: number
+  nightHours: number
+  source: 'azone' | 'biometric' | 'manual' | 'upload' | null
+  geo?: Partial<Record<'timeIn' | 'breakOut' | 'breakIn' | 'timeOut', import('./platform').GeoPoint>> | null
+  leaveType: 'vacation' | 'sick' | 'emergency' | 'birthday' | 'unpaid' | null
+  leavePaid: boolean | null
+  holidayName: string | null
+  holidayType: HolidayType | null
+  officialBusiness: boolean
+  beforeHire: boolean
+  locked: boolean
+  periodLabel: string | null
+  periodStatus: PeriodStatus | null
+}
+
+export type EmployeeMonthlyAttendance = {
+  month: string
+  today: string
+  employee: {
+    id: string
+    employeeNo: string
+    fullName: string
+    position: string
+    department: string
+    employmentType: Employee['employmentType']
+    status: EmploymentStatus
+    workSchedule: string
+    payBasis?: PayBasis
+    monthlyBasic?: Money
+  }
+  shift: {
+    code: string
+    name: string
+    startMinutes: number
+    endMinutes: number
+    breakMinutes: number
+    restDays: number[]
+    netHours: number
+    regular: Punches
+  }
+  periods: { id: string; label: string; start: string; end: string; status: PeriodStatus; locked: boolean }[]
+  summary: {
+    workingDays: number
+    totalWorkingDays: number
+    presentDays: number
+    partialDays: number
+    lateDays: number
+    lateMinutes: number
+    undertimeMinutes: number
+    absentDays: number
+    incompleteDays: number
+    leaveDays: number
+    paidLeaveDays: number
+    unpaidLeaveDays: number
+    obDays: number
+    overtimeHours: number
+    totalHoursWorked: number
+    attendanceRate: number | null
+  }
+  days: EmployeeMonthlyDay[]
+}
+
 export type PayrollLine = CutoffResult & {
   employeeId: string
   employeeNo: string
@@ -280,6 +371,31 @@ export type Vessel = {
   aboard: number
 }
 export type VesselInput = Omit<Vessel, 'id' | 'aboard'> & { id?: string }
+export type VesselDeletePreview = {
+  vessel: { id: string; name: string; status: Vessel['status'] }
+  aboard: { stintId: string; employeeId: string; employeeName: string; employeeNo: string; rank: string; embarkDate: string }[]
+  employeesInDepartment: { id: string; fullName: string; employeeNo: string; position: string; aboardThisVessel: boolean }[]
+  pastStintsCount: number
+  plannedRotationsCount: number
+  completedRotationsCount: number
+  cadetsCount: number
+}
+export type DeleteVesselInput = {
+  crewAction: 'transfer' | 'disembark'
+  targetVesselId?: string
+  fallbackDepartment?: string
+  force: boolean
+}
+export type DeleteVesselResult = {
+  deleted: string
+  crewAction: 'transfer' | 'disembark'
+  transferredCrew: number
+  disembarkedCrew: number
+  reassignedEmployees: number
+  removedPastStints: number
+  removedRotations: number
+  detachedCadets: number
+}
 
 export type DisembarkReason = 'end_of_contract' | 'transfer' | 'vacation' | 'medical' | 'emergency' | 'termination' | 'other'
 /** One stint aboard (embarkation to disembarkation) */
@@ -372,6 +488,59 @@ export type Cadet = {
   seaProgress: number
 }
 export type CadetInput = Omit<Cadet, 'id' | 'stage' | 'stageHistory' | 'vesselName' | 'seaDays' | 'seaProgress'> & { id?: string }
+
+/** Apprentices (TESDA) and interns / OJT students: profile + HR-entered attendance, no payroll. */
+export type TraineeKind = 'apprentice' | 'ojt'
+export type TraineeStatus = 'ongoing' | 'completed' | 'withdrawn'
+export type Trainee = {
+  id: string
+  kind: TraineeKind
+  firstName: string
+  middleName: string
+  lastName: string
+  fullName: string
+  email: string
+  phone: string
+  department: string
+  supervisor: string
+  startDate: string
+  endDate: string | null
+  status: TraineeStatus
+  /** Apprentice */
+  trade: string
+  agreementNo: string
+  /** OJT */
+  school: string
+  course: string
+  coordinator: string
+  coordinatorContact: string
+  requiredHours: number | null
+  remarks: string
+  /** Attendance totals */
+  daysPresent: number
+  absences: number
+  excused: number
+  hours: number
+  lastAttendance: string | null
+  /** % of requiredHours rendered (null = no target) */
+  progress: number | null
+}
+export type TraineeInput = Omit<Trainee, 'id' | 'fullName' | 'daysPresent' | 'absences' | 'excused' | 'hours' | 'lastAttendance' | 'progress'> & { id?: string }
+
+export type TraineeDayStatus = 'present' | 'absent' | 'excused'
+export type TraineeDay = {
+  id: string
+  date: string
+  status: TraineeDayStatus
+  timeIn: string | null
+  breakOut: string | null
+  breakIn: string | null
+  timeOut: string | null
+  /** Time rendered, breaks excluded */
+  minutes: number
+  remarks: string
+}
+export type TraineeDayInput = Omit<TraineeDay, 'id' | 'minutes'>
 
 export type License = {
   recordId: string
@@ -554,6 +723,8 @@ export type Announcement = {
   imageUrl?: string | null
   /** 'background' = image behind text; 'poster' = display image cleanly without overlapping text */
   imageMode?: AnnouncementImageMode
+  /** The company it was posted for; null = every company's employees */
+  company?: import('@/lib/companies').Company | null
   commentCount?: number
   status: 'published' | 'draft'
   audience: 'all' | string
@@ -573,20 +744,22 @@ export type AnnouncementInput = Pick<
   'category' | 'title' | 'body' | 'status' | 'audience' | 'displayUntil' | 'imageUrl' | 'imageMode'
 > & {
   id?: string
+  /** Post to every company's employees, not only the company APAY is working in */
+  allCompanies?: boolean
 }
 
 export type PayrollSettings = {
   companyName: string
   payFrequency: 'semi-monthly'
   firstCutoff: { start: number; end: number; payDay: number }
-  secondCutoff: { start: number; end: number; payDay: string }
+  secondCutoff: { start: number; end: number; payDay: number | string }
   graceMinutes: number
   roundLateTo: number
   requireTwoStepApproval: boolean
   autoPublishToAzone: boolean
   /** Email each employee a link to their payslip (never amounts) when a payroll is released */
   emailPayslips?: boolean
-  /** Add the 13th month to the December 16–31 payroll automatically */
+  /** Add the 13th month to the December 11–25 payroll automatically */
   thirteenthMonthAuto?: boolean
   /** Company default shift start, minutes after midnight (employees without a shift code) */
   shiftStartMinutes?: number
@@ -618,6 +791,7 @@ export interface ApayApi {
   saveAttendance(periodId: string, source: 'manual' | 'upload', rows: AttendanceInput[]): Promise<AttendanceRow[]>
   resetAttendance(periodId: string, employeeId: string): Promise<AttendanceRow[]>
   getDailyAttendance(date: string): Promise<DailyAttendance>
+  getEmployeeMonthlyAttendance(employeeId: string, month: string): Promise<EmployeeMonthlyAttendance>
   saveTimeRecords(source: 'manual' | 'upload', rows: TimeRecordInput[]): Promise<{ saved: number; cleared: number; dates: string[] }>
   getPayrollLines(periodId: string): Promise<PayrollLine[]>
   computePayroll(periodId: string): Promise<PayrollPeriod>
@@ -659,6 +833,8 @@ export interface ApayApi {
 
   listVessels(): Promise<Vessel[]>
   saveVessel(input: VesselInput): Promise<Vessel>
+  getVesselDeletePreview(id: string): Promise<VesselDeletePreview>
+  deleteVessel(id: string, input: DeleteVesselInput): Promise<DeleteVesselResult>
   /** All stints, or one employee's sea service; `aboard` = only those aboard now */
   listCrew(filter?: { employeeId?: string; aboard?: boolean }): Promise<CrewStint[]>
   saveCrewStint(input: CrewStintInput): Promise<CrewStint>
@@ -709,4 +885,12 @@ export interface ApayApi {
   saveSettings(input: PayrollSettings): Promise<PayrollSettings>
 
   listAudit(): Promise<AuditEntry[]>
+
+  listTrainees(kind?: TraineeKind): Promise<Trainee[]>
+  getTrainee(id: string): Promise<Trainee>
+  saveTrainee(input: TraineeInput): Promise<Trainee>
+  deleteTrainee(id: string): Promise<void>
+  listTraineeAttendance(id: string): Promise<TraineeDay[]>
+  saveTraineeAttendance(id: string, rows: TraineeDayInput[]): Promise<{ saved: number; cleared: number }>
+  deleteTraineeDay(id: string, date: string): Promise<void>
 }

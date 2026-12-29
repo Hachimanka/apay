@@ -4,6 +4,7 @@ import {
   ChartColumn,
   Clock,
   FileText,
+  GraduationCap,
   Gift,
   Landmark,
   LayoutDashboard,
@@ -17,7 +18,10 @@ import {
 } from 'lucide-react'
 import type { Permission } from '@/lib/permissions'
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; permission?: Permission }
+export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; permission?: Permission | Permission[] }
+
+/** Viewing or managing trainees opens the page */
+export const traineePermissions: Permission[] = ['trainees.view', 'trainees.manage']
 
 export const navGroups: { label: string; items: NavItem[] }[] = [
   { label: 'Overview', items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
@@ -29,6 +33,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/app/fleet', label: 'Fleet & Crew', icon: Ship },
       { to: '/app/requests', label: 'Requests', icon: Inbox },
       { to: '/app/recruitment', label: 'Recruitment', icon: UserSearch },
+      { to: '/app/trainees', label: 'Trainees', icon: GraduationCap, permission: traineePermissions },
     ],
   },
   {
@@ -36,14 +41,14 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/app/periods', label: 'Payroll Periods', icon: CalendarRange },
       { to: '/app/payslips', label: 'Payslips', icon: FileText },
-      { to: '/app/adjustments', label: 'Allowances & Deductions', icon: BadgePercent },
+      { to: '/app/adjustments', label: 'Allowances/Deductions', icon: BadgePercent },
       { to: '/app/special-pay', label: '13th Month & Final Pay', icon: Gift },
     ],
   },
   {
     label: 'Compliance',
     items: [
-      { to: '/app/government', label: 'Government Deductions', icon: Landmark },
+      { to: '/app/government', label: 'Gov’t Deductions', icon: Landmark },
       { to: '/app/reports', label: 'Reports', icon: ChartColumn, permission: 'reports.view' },
     ],
   },

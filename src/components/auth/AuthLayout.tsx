@@ -208,7 +208,7 @@ function ShowcasePanel({ isRecovery }: { isRecovery: boolean }) {
           {/* Light summary card inside phone */}
           <div className="rounded-[17px] bg-white px-3 pt-2.5 pb-2.5 text-[#0f1b3d]">
             <div className="flex items-center justify-between text-[8.5px] font-medium text-[#6b7a99]">
-              <span>Cut-off · Dec 1–15</span>
+              <span>Cut-off · Dec 11–25</span>
               <span className="font-bold text-[#16a34a]">● Ready</span>
             </div>
             <div className="mt-0.5 text-[18px] leading-tight font-bold tracking-tight">₱492,815</div>

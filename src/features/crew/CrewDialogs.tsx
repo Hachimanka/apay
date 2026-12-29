@@ -1,12 +1,17 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { AlertTriangle, ArrowRightLeft, ShieldAlert, Ship, Trash2, UserMinus } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
+import { Badge } from '@/components/ui/Badge'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Misc'
 import { EmployeePicker } from '@/components/shared/EmployeePicker'
-import { useCrew, useEmployees, useShippingMutations, useVessels } from '@/services/queries'
+import { officeDepartments } from '@/features/employees/employeeForm'
+import { useCrew, useEmployees, useShippingMutations, useVesselDeletePreview, useVessels } from '@/services/queries'
 import type { Cadet, CadetInput, CrewRotation, CrewStint, DisembarkReason, Vessel, VesselInput, VesselType } from '@/services/types'
 import { manilaToday } from '@/lib/timeRecords'
 import { formatDate } from '@/lib/format'
+import { cn } from '@/lib/cn'
 import { courseLabels, disembarkReasonLabels, errorText, ranks, vesselStatusMeta, vesselTypeLabels } from './shared'
 
 function RankInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -59,7 +64,7 @@ const blankVessel: VesselInput = {
   notes: '',
 }
 
-export function VesselDialog({ vessel, onClose }: { vessel: Vessel | 'new'; onClose: () => void }) {
+export function VesselDialog({ vessel, onClose, onDelete }: { vessel: Vessel | 'new'; onClose: () => void; onDelete?: (v: Vessel) => void }) {
   const { saveVessel } = useShippingMutations()
   const [v, setV] = useState<VesselInput>(vessel === 'new' ? blankVessel : { ...vessel })
   const set = <K extends keyof VesselInput>(k: K, val: VesselInput[K]) => setV((s) => ({ ...s, [k]: val }))
@@ -111,8 +116,356 @@ export function VesselDialog({ vessel, onClose }: { vessel: Vessel | 'new'; onCl
         <Field label="Notes">
           <Textarea value={v.notes} onChange={(e) => set('notes', e.target.value)} className="min-h-16" />
         </Field>
-        <Footer error={saveVessel.error} busy={saveVessel.isPending} onCancel={onClose} submit={vessel === 'new' ? 'Add vessel' : 'Save'} />
+        {saveVessel.error ? <p className="rounded-xl bg-danger-50 px-3 py-2 text-sm font-medium text-danger">{errorText(saveVessel.error)}</p> : null}
+        <div className="flex items-center justify-between gap-2 pt-1">
+          {vessel !== 'new' && onDelete ? (
+            <Button type="button" variant="ghost" className="text-danger hover:bg-danger-50 hover:text-danger" onClick={() => onDelete(vessel)}>
+              <Trash2 className="size-4" /> Delete vessel
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saveVessel.isPending}>
+              {saveVessel.isPending ? 'Saving…' : vessel === 'new' ? 'Add vessel' : 'Save'}
+            </Button>
+          </div>
+        </div>
       </form>
+    </Dialog>
+  )
+}
+
+/** Delete vessel confirmation modal with impact preview, crew reassignment plan, and explicit warning. */
+export function DeleteVesselDialog({ vessel, onClose }: { vessel: Vessel; onClose: () => void }) {
+  const preview = useVesselDeletePreview(vessel.id)
+  const vessels = useVessels()
+  const { deleteVessel, saveVessel } = useShippingMutations()
+
+  const otherVessels = useMemo(
+    () => (vessels.data ?? []).filter((v) => v.id !== vessel.id && v.status !== 'sold'),
+    [vessels.data, vessel.id],
+  )
+
+  const [crewAction, setCrewAction] = useState<'transfer' | 'disembark'>('transfer')
+  const [targetVesselId, setTargetVesselId] = useState('')
+  const [fallbackDepartment, setFallbackDepartment] = useState<string>(officeDepartments[0])
+  const [confirmName, setConfirmName] = useState('')
+
+  useEffect(() => {
+    if (otherVessels.length === 0) {
+      setCrewAction('disembark')
+      setTargetVesselId('')
+    } else if (!targetVesselId || !otherVessels.some((v) => v.id === targetVesselId)) {
+      setTargetVesselId(otherVessels[0].id)
+    }
+  }, [otherVessels, targetVesselId])
+
+  const data = preview.data
+  const aboard = data?.aboard ?? []
+  const deptOnly = (data?.employeesInDepartment ?? []).filter((e) => !e.aboardThisVessel)
+  const totalDeptEmps = data?.employeesInDepartment.length ?? 0
+  const hasCrewOrEmps = aboard.length > 0 || totalDeptEmps > 0
+  const pastCount = data?.pastStintsCount ?? 0
+  const plannedCount = data?.plannedRotationsCount ?? 0
+  const completedCount = data?.completedRotationsCount ?? 0
+  const cadetsCount = data?.cadetsCount ?? 0
+  const hasSecondaryRecords = pastCount > 0 || plannedCount > 0 || completedCount > 0 || cadetsCount > 0
+  const hasImpact = hasCrewOrEmps || hasSecondaryRecords
+
+  const nameMatches = !hasImpact || confirmName.trim() === vessel.name
+  const crewPlanValid =
+    !hasCrewOrEmps ||
+    (crewAction === 'transfer' ? Boolean(targetVesselId) : totalDeptEmps === 0 || Boolean(fallbackDepartment))
+  const canDelete = !preview.isLoading && !preview.isError && nameMatches && crewPlanValid
+
+  function handleMarkSold() {
+    const { aboard: _a, ...rest } = vessel
+    saveVessel.mutate({ ...rest, status: 'sold' }, { onSuccess: onClose })
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!canDelete) return
+    deleteVessel.mutate(
+      {
+        id: vessel.id,
+        input: {
+          crewAction,
+          targetVesselId: crewAction === 'transfer' ? targetVesselId : undefined,
+          fallbackDepartment: crewAction === 'disembark' && totalDeptEmps > 0 ? fallbackDepartment : undefined,
+          force: true,
+        },
+      },
+      { onSuccess: onClose },
+    )
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && !deleteVessel.isPending && !saveVessel.isPending && onClose()}
+      title={`Delete ${vessel.name}`}
+      description="Permanently removes this vessel from Fleet & Crew and company department lists."
+      wide
+    >
+      {preview.isLoading ? (
+        <div className="space-y-3 py-2">
+          <Skeleton className="h-20" />
+          <Skeleton className="h-28" />
+        </div>
+      ) : preview.isError ? (
+        <div className="space-y-4">
+          <p className="rounded-xl bg-danger-50 px-3 py-2 text-sm font-medium text-danger">{errorText(preview.error)}</p>
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          {/* Top Warning Banner */}
+          <div
+            className={cn(
+              'flex gap-3 rounded-2xl border p-3.5',
+              hasImpact ? 'border-danger/30 bg-danger-50/70' : 'border-warning/30 bg-warning-50/70',
+            )}
+          >
+            <AlertTriangle className={cn('mt-0.5 size-5 shrink-0', hasImpact ? 'text-danger' : 'text-warning')} />
+            <div className="min-w-0 space-y-1 text-xs">
+              <p className="font-bold text-navy">
+                {hasImpact ? 'Permanent deletion — review affected crew & records carefully' : 'This action cannot be undone'}
+              </p>
+              <p className="text-ink/85">
+                {hasImpact
+                  ? `${vessel.name} currently has active crew, employees, or maritime records attached. Choose how to handle assigned crew below before confirming.`
+                  : `No crew, employees, rotations, or sea-service records are tied to ${vessel.name}. Deleting it removes it permanently from Fleet & Crew and department pickers.`}
+              </p>
+            </div>
+          </div>
+
+          {/* Affected Crew & Department Employees */}
+          {hasCrewOrEmps && (
+            <div className="space-y-3 rounded-2xl border border-line bg-bg/55 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold tracking-wide text-navy uppercase">
+                  Assigned crew & employees ({aboard.length + deptOnly.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {aboard.length > 0 && (
+                    <Badge tone="warning" size="sm">
+                      {aboard.length} aboard
+                    </Badge>
+                  )}
+                  {totalDeptEmps > 0 && (
+                    <Badge tone="primary" size="sm">
+                      {totalDeptEmps} in vessel department
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              <div className="max-h-36 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-surface">
+                {aboard.map((c) => (
+                  <div key={c.stintId} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-navy">{c.employeeName}</span>
+                      <span className="ml-1.5 text-muted">{c.employeeNo}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-muted">
+                        {c.rank} · since {formatDate(c.embarkDate)}
+                      </span>
+                      <Badge tone="success" size="sm">
+                        Aboard
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+                {deptOnly.map((e) => (
+                  <div key={e.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-navy">{e.fullName}</span>
+                      <span className="ml-1.5 text-muted">{e.employeeNo}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-muted">{e.position}</span>
+                      <Badge tone="neutral" size="sm">
+                        Department
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Crew handling plan */}
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-bold text-navy">How should assigned crew & employees be handled?</p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label
+                    className={cn(
+                      'flex cursor-pointer flex-col gap-2 rounded-xl border p-3 transition',
+                      otherVessels.length === 0 && 'cursor-not-allowed opacity-55',
+                      crewAction === 'transfer' && otherVessels.length > 0
+                        ? 'border-primary bg-primary-50/50 ring-1 ring-primary/25'
+                        : 'border-line bg-surface hover:border-primary/40',
+                    )}
+                  >
+                    <div className="flex items-start gap-2">
+                      <input
+                        type="radio"
+                        name="crewAction"
+                        value="transfer"
+                        disabled={otherVessels.length === 0}
+                        checked={crewAction === 'transfer'}
+                        onChange={() => setCrewAction('transfer')}
+                        className="mt-0.5 accent-[var(--color-primary)]"
+                      />
+                      <div className="min-w-0">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-navy">
+                          <ArrowRightLeft className="size-3.5 text-primary" /> Transfer to another vessel
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-muted">
+                          {otherVessels.length > 0
+                            ? 'Moves active stints to the target vessel (keeping embark dates) and updates employees’ department.'
+                            : 'No other active vessels in this company to transfer to.'}
+                        </span>
+                      </div>
+                    </div>
+                    {crewAction === 'transfer' && otherVessels.length > 0 && (
+                      <Select value={targetVesselId} onChange={(e) => setTargetVesselId(e.target.value)} className="h-9 py-0 text-xs">
+                        {otherVessels.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </label>
+
+                  <label
+                    className={cn(
+                      'flex cursor-pointer flex-col gap-2 rounded-xl border p-3 transition',
+                      crewAction === 'disembark'
+                        ? 'border-primary bg-primary-50/50 ring-1 ring-primary/25'
+                        : 'border-line bg-surface hover:border-primary/40',
+                    )}
+                  >
+                    <div className="flex items-start gap-2">
+                      <input
+                        type="radio"
+                        name="crewAction"
+                        value="disembark"
+                        checked={crewAction === 'disembark'}
+                        onChange={() => setCrewAction('disembark')}
+                        className="mt-0.5 accent-[var(--color-primary)]"
+                      />
+                      <div className="min-w-0">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-navy">
+                          <UserMinus className="size-3.5 text-warning" /> Disembark & reassign ashore
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-muted">
+                          {totalDeptEmps > 0
+                            ? 'Removes active stints on this vessel and moves employees to the chosen shore department.'
+                            : 'Removes active embarkations on this vessel (their current office departments stay unchanged).'}
+                        </span>
+                      </div>
+                    </div>
+                    {crewAction === 'disembark' && totalDeptEmps > 0 && (
+                      <Select value={fallbackDepartment} onChange={(e) => setFallbackDepartment(e.target.value)} className="h-9 py-0 text-xs">
+                        <optgroup label="Departments">
+                          {officeDepartments.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </Select>
+                    )}
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Secondary / Historical Records Warning */}
+          {hasSecondaryRecords && (
+            <div className="space-y-2.5 rounded-2xl border border-warning/35 bg-warning-50/60 p-3.5 text-xs">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+                <div className="space-y-1">
+                  <p className="font-bold text-navy">Additional records affected by permanent deletion</p>
+                  <ul className="list-disc space-y-0.5 pl-4 text-ink/85">
+                    {pastCount > 0 && (
+                      <li>
+                        <b>{pastCount}</b> past sea-service record{pastCount > 1 ? 's' : ''} on {vessel.name} will be permanently deleted.
+                      </li>
+                    )}
+                    {plannedCount > 0 && (
+                      <li>
+                        <b>{plannedCount}</b> planned crew change{plannedCount > 1 ? 's' : ''} will be deleted.
+                      </li>
+                    )}
+                    {completedCount > 0 && (
+                      <li>
+                        <b>{completedCount}</b> completed crew rotation record{completedCount > 1 ? 's' : ''} will be deleted.
+                      </li>
+                    )}
+                    {cadetsCount > 0 && (
+                      <li>
+                        <b>{cadetsCount}</b> cadet{cadetsCount > 1 ? 's' : ''} will be detached from this vessel (kept in Cadets).
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              </div>
+              {vessel.status !== 'sold' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-warning/25 pt-2.5">
+                  <span className="text-[11px] text-muted">Want to keep all sea-service & movement history intact?</span>
+                  <Button type="button" size="sm" variant="outline" disabled={saveVessel.isPending || deleteVessel.isPending} onClick={handleMarkSold}>
+                    <Ship className="size-3.5" /> {saveVessel.isPending ? 'Updating…' : 'Mark as Sold instead'}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Type vessel name to confirm when records/crew are affected */}
+          {hasImpact && (
+            <Field label={`Type "${vessel.name}" to confirm permanent deletion`}>
+              <Input
+                value={confirmName}
+                onChange={(e) => setConfirmName(e.target.value)}
+                placeholder={vessel.name}
+                autoComplete="off"
+              />
+            </Field>
+          )}
+
+          {deleteVessel.error || saveVessel.error ? (
+            <p className="rounded-xl bg-danger-50 px-3 py-2 text-sm font-medium text-danger">
+              {errorText(deleteVessel.error ?? saveVessel.error)}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <Button type="button" variant="ghost" disabled={deleteVessel.isPending || saveVessel.isPending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              className="bg-danger text-white hover:bg-danger/90 disabled:opacity-50"
+              disabled={!canDelete || deleteVessel.isPending || saveVessel.isPending}
+            >
+              <Trash2 className="size-4" /> {deleteVessel.isPending ? 'Deleting…' : 'Delete vessel permanently'}
+            </Button>
+          </div>
+        </form>
+      )}
     </Dialog>
   )
 }

@@ -2,7 +2,8 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { formatPeso } from '@/lib/format'
 
 /** Validated with the dataviz palette checker (light surface): brand blue, orange, aqua. */
-export const SERIES = ['#1557e0', '#eb6834', '#1baf7a'] as const
+/** The first series follows the company color (see index.css company themes) */
+export const SERIES = ['var(--color-primary)', '#eb6834', '#1baf7a'] as const
 
 const axis = { stroke: 'var(--color-muted)', fontSize: 11, tickLine: false, axisLine: false } as const
 const compact = (v: number) => (v >= 1_000_000 ? `₱${(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `₱${Math.round(v / 1000)}k` : `₱${v}`)

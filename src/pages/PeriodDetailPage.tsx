@@ -38,7 +38,10 @@ import { formatDate, formatPeso } from '@/lib/format'
 import { sum } from '@/lib/payroll'
 import { cn } from '@/lib/cn'
 
-type Confirm = { status: PeriodStatus; title: string; description: string; cta: string } | null
+type Confirm =
+  | { kind: 'compute'; title: string; description: string; cta: string }
+  | { kind: 'status'; status: PeriodStatus; title: string; description: string; cta: string }
+  | null
 const PAGE_SIZE = 20
 
 export function PeriodDetailPage() {
@@ -121,13 +124,42 @@ export function PeriodDetailPage() {
 
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
+      {p.status === 'computed' && can(role, 'payroll.process') && (
+        <Button
+          size="sm"
+          className="h-9 px-3.5 text-xs sm:text-[13px]"
+          variant="outline"
+          disabled={setStatus.isPending || compute.isPending}
+          onClick={() =>
+            setConfirm({
+              kind: 'status',
+              status: 'draft',
+              title: 'Return payroll to draft?',
+              description: `This clears the computed payroll lines for ${p.label} and sets the cut-off back to draft (not computed). Attendance and adjustments stay untouched.`,
+              cta: 'Back to draft',
+            })
+          }
+        >
+          <Undo2 className="size-3.5" /> Back to draft
+        </Button>
+      )}
       {(p.status === 'draft' || p.status === 'computed') && can(role, 'payroll.process') && (
         <Button
           size="sm"
           className="h-9 px-3.5 text-xs sm:text-[13px]"
           variant={p.status === 'draft' ? 'primary' : 'outline'}
-          disabled={compute.isPending}
-          onClick={() => compute.mutate(p.id)}
+          disabled={compute.isPending || setStatus.isPending}
+          onClick={() =>
+            setConfirm({
+              kind: 'compute',
+              title: p.status === 'draft' ? 'Compute payroll?' : 'Recompute payroll?',
+              description:
+                p.status === 'draft'
+                  ? `Compute salaries, overtime, allowances, deductions, and government contributions for ${p.label} using the current attendance and adjustments.`
+                  : `Recalculate all payroll lines for ${p.label} using the latest attendance, leaves, overtime, and adjustments. Existing computed lines will be replaced.`,
+              cta: p.status === 'draft' ? 'Compute payroll' : 'Recompute payroll',
+            })
+          }
         >
           {p.status === 'draft' ? <Calculator className="size-3.5" /> : <RotateCcw className="size-3.5" />}
           {compute.isPending ? 'Computing…' : p.status === 'draft' ? 'Compute payroll' : 'Recompute'}
@@ -139,6 +171,7 @@ export function PeriodDetailPage() {
           className="h-9 px-3.5 text-xs sm:text-[13px]"
           onClick={() =>
             setConfirm({
+              kind: 'status',
               status: 'review',
               title: 'Submit for review?',
               description: 'Check the register once more, then approve it. Approved payroll is locked and can no longer be recomputed.',
@@ -165,6 +198,7 @@ export function PeriodDetailPage() {
           className="h-9 px-3.5 text-xs sm:text-[13px]"
           onClick={() =>
             setConfirm({
+              kind: 'status',
               status: 'approved',
               title: 'Approve this payroll?',
               description: `Net pay of ${formatPeso(p.net)} for ${p.headcount} employees will be locked. It can no longer be recomputed.`,
@@ -181,6 +215,7 @@ export function PeriodDetailPage() {
           className="h-9 px-3.5 text-xs sm:text-[13px]"
           onClick={() =>
             setConfirm({
+              kind: 'status',
               status: 'released',
               title: 'Release payroll?',
               description:
@@ -595,17 +630,56 @@ export function PeriodDetailPage() {
       {/* Centered pagination (20 per page) */}
       <Pagination page={safePage} pageSize={PAGE_SIZE} totalItems={activeCount} onPageChange={setPage} />
 
-      <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)} title={confirm?.title ?? ''} description={confirm?.description}>
+      <Dialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && !compute.isPending && !setStatus.isPending && setConfirm(null)}
+        title={confirm?.title ?? ''}
+        description={confirm?.description}
+      >
+        {confirm?.kind === 'compute' && (
+          <div className="mb-4 grid grid-cols-3 gap-2 rounded-2xl border border-line bg-bg/60 p-3 text-xs">
+            <div>
+              <p className="text-[10px] font-bold tracking-wider text-muted uppercase">Cut-off</p>
+              <p className="mt-0.5 font-semibold text-navy">{p.label}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold tracking-wider text-muted uppercase">Pay date</p>
+              <p className="mt-0.5 font-semibold text-navy">{formatDate(p.payDate)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold tracking-wider text-muted uppercase">Employees</p>
+              <p className="mt-0.5 font-semibold text-navy tabular-nums">{attendance.data?.length ?? p.headcount}</p>
+            </div>
+          </div>
+        )}
         <div className="flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={() => setConfirm(null)}>
+          <Button
+            variant="outline"
+            className="flex-1"
+            disabled={compute.isPending || setStatus.isPending}
+            onClick={() => setConfirm(null)}
+          >
             Cancel
           </Button>
           <Button
             className="flex-1"
-            disabled={setStatus.isPending}
-            onClick={() => confirm && setStatus.mutate({ periodId: p.id, status: confirm.status }, { onSettled: () => setConfirm(null) })}
+            disabled={compute.isPending || setStatus.isPending}
+            onClick={() => {
+              if (!confirm) return
+              if (confirm.kind === 'compute') {
+                compute.mutate(p.id, { onSettled: () => setConfirm(null) })
+              } else {
+                setStatus.mutate({ periodId: p.id, status: confirm.status }, { onSettled: () => setConfirm(null) })
+              }
+            }}
           >
-            {setStatus.isPending ? 'Saving…' : confirm?.cta}
+            {confirm?.kind === 'compute'
+              ? compute.isPending
+                ? 'Computing…'
+                : confirm.cta
+              : setStatus.isPending
+                ? 'Saving…'
+                : confirm?.cta}
           </Button>
         </div>
       </Dialog>

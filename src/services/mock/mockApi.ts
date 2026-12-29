@@ -1,5 +1,5 @@
 import { computeCutoff, dailyRate, sum } from '@/lib/payroll'
-import { emptyPunches, manilaToday, punchError } from '@/lib/timeRecords'
+import { emptyPunches, manilaToday, punchError, renderedMinutes, shiftDay } from '@/lib/timeRecords'
 import type {
   ApayApi,
   AttendanceInput,
@@ -14,7 +14,7 @@ import type {
 } from '../types'
 import * as db from './data'
 import { movementFor, recordConfigs } from '@/features/employees/records'
-import type { Cadet, CrewRotation, CrewStint, EmployeeProfileInput, EmployeeRecord, FilingKind, FinalPay, Holiday, Loan, PayEntry, PayslipEmail, Shift, Vessel } from '../types'
+import type { Cadet, CrewRotation, CrewStint, EmployeeProfileInput, EmployeeRecord, FilingKind, FinalPay, Holiday, Loan, PayEntry, PayslipEmail, Shift, Trainee, TraineeDay, TraineeInput, Vessel } from '../types'
 
 /** Holiday calendar and shift codes (demo only). The official list mirrors aznar-api src/lib/holidays.ts (2027 shown). */
 const officialHolidays: Holiday[] = [
@@ -194,7 +194,7 @@ export const mockApi: ApayApi = {
       phone: `0917 ${String(100 + (n % 900)).padStart(3, '0')} ${String(1000 + n).slice(-4)}`,
       address: `${(n % 90) + 10} Osmeña Blvd, Cebu City`,
       birthday: `199${n % 10}-${String((n % 12) + 1).padStart(2, '0')}-${String((n % 27) + 1).padStart(2, '0')}`,
-      manager: e.department === 'HR Department' ? 'Ana Cruz' : 'Maria Santos',
+      manager: e.department === 'HR' ? 'Ana Cruz' : 'Maria Santos',
       workSchedule: 'Mon–Fri · 8:00 AM – 5:00 PM',
       emergencyContact: {
         name: `${e.firstName === 'Rosa' ? 'Jose' : 'Rosa'} ${e.lastName}`,
@@ -292,6 +292,119 @@ export const mockApi: ApayApi = {
     log('Reset attendance to DTR', p.label)
     return wait(attendanceFor(p), 400)
   },
+  async getEmployeeMonthlyAttendance(employeeId, month) {
+    const emp = db.employees.find((e) => e.id === employeeId)
+    if (!emp) throw new ApiError('Employee not found', 404)
+    const [y, m] = month.split('-').map(Number)
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
+    const today = manilaToday()
+    const days: import('../types').EmployeeMonthlyDay[] = Array.from({ length: daysInMonth }, (_, idx) => {
+      const d = idx + 1
+      const date = `${month}-${String(d).padStart(2, '0')}`
+      const dow = new Date(`${date}T00:00:00Z`).getUTCDay()
+      const rest = dow === 0 || dow === 6
+      const h = holidays.find((x) => x.date === date) ?? null
+      const saved = timeRecords.get(`${date}|${employeeId}`)
+      const p = db.periods.find((x) => x.start <= date && date <= x.end) ?? null
+      const locked = !!p && (p.status === 'review' || p.status === 'approved' || p.status === 'released')
+      const beforeHire = date < emp.hireDate
+      const punches: Punches = saved ?? (!rest && !h && !beforeHire && date < today && d !== 10 ? { timeIn: d === 3 ? '08:22' : '07:55', breakOut: '12:00', breakIn: '13:00', timeOut: d === 7 ? '12:05' : '17:04' } : emptyPunches)
+      const hrs = hoursOf(punches)
+      let status: import('../types').EmployeeMonthDayStatus = 'upcoming'
+      let dutyWindow: import('../types').DutyWindow = null
+      let lateMinutes = 0
+      if (beforeHire || rest) status = 'rest'
+      else if (h) status = 'holiday'
+      else if (punches.timeIn) {
+        if (!punches.timeOut && date < today) status = 'incomplete'
+        else if (punches.timeOut && hrs < 6.5) {
+          status = 'partial'
+          dutyWindow = toMin(punches.timeIn) >= 720 ? 'pm' : 'am'
+        } else {
+          lateMinutes = Math.max(0, toMin(punches.timeIn) - 480)
+          status = lateMinutes > 15 ? 'late' : 'present'
+          dutyWindow = 'full'
+        }
+      } else if (date < today) status = 'absent'
+      return {
+        date,
+        status,
+        dutyWindow,
+        ...punches,
+        timeInIso: null,
+        breakOutIso: null,
+        breakInIso: null,
+        timeOutIso: null,
+        hoursWorked: hrs,
+        lateMinutes,
+        undertimeMinutes: status === 'partial' ? Math.max(0, 480 - Math.round(hrs * 60)) : 0,
+        overtimeHours: 0,
+        nightHours: 0,
+        source: saved?.source ?? (punches.timeIn ? ('biometric' as const) : null),
+        geo: null,
+        leaveType: null,
+        leavePaid: null,
+        holidayName: h?.name ?? null,
+        holidayType: h?.type ?? null,
+        officialBusiness: false,
+        beforeHire,
+        locked,
+        periodLabel: p?.label ?? null,
+        periodStatus: p?.status ?? null,
+      }
+    })
+    const elapsed = days.filter((d) => !d.beforeHire && d.status !== 'rest' && d.status !== 'holiday' && d.status !== 'upcoming')
+    const presentDays = elapsed.filter((d) => d.status === 'present' || d.status === 'late' || d.status === 'ob').length
+    const partialDays = elapsed.filter((d) => d.status === 'partial').length
+    return wait({
+      month,
+      today,
+      employee: {
+        id: emp.id,
+        employeeNo: emp.employeeNo,
+        fullName: emp.fullName,
+        position: emp.position,
+        department: emp.department,
+        employmentType: emp.employmentType,
+        status: emp.status,
+        workSchedule: 'Mon–Fri · 8:00 AM – 5:00 PM',
+        payBasis: emp.payBasis,
+        monthlyBasic: emp.monthlyBasic,
+      },
+      shift: {
+        code: 'DEFAULT',
+        name: 'Company default',
+        startMinutes: 480,
+        endMinutes: 1020,
+        breakMinutes: 60,
+        restDays: [0, 6],
+        netHours: 8,
+        regular: { timeIn: '08:00', breakOut: '12:00', breakIn: '13:00', timeOut: '17:00' },
+      },
+      periods: db.periods
+        .filter((p) => p.start <= `${month}-31` && p.end >= `${month}-01`)
+        .map((p) => ({ id: p.id, label: p.label, start: p.start, end: p.end, status: p.status, locked: p.status === 'review' || p.status === 'approved' || p.status === 'released' })),
+      summary: {
+        workingDays: elapsed.length,
+        totalWorkingDays: days.filter((d) => !d.beforeHire && d.status !== 'rest' && d.status !== 'holiday').length,
+        presentDays,
+        partialDays,
+        lateDays: elapsed.filter((d) => d.status === 'late').length,
+        lateMinutes: elapsed.reduce((s, d) => s + d.lateMinutes, 0),
+        undertimeMinutes: elapsed.reduce((s, d) => s + d.undertimeMinutes, 0),
+        absentDays: elapsed.filter((d) => d.status === 'absent').length,
+        incompleteDays: elapsed.filter((d) => d.status === 'incomplete').length,
+        leaveDays: elapsed.filter((d) => d.status === 'leave').length,
+        paidLeaveDays: 0,
+        unpaidLeaveDays: 0,
+        obDays: 0,
+        overtimeHours: 0,
+        totalHoursWorked: Math.round(days.reduce((s, d) => s + d.hoursWorked, 0) * 10) / 10,
+        attendanceRate: elapsed.length ? Math.round(((presentDays + partialDays * 0.5) / elapsed.length) * 100) : null,
+      },
+      days,
+    })
+  },
   async getDailyAttendance(date) {
     const p = db.periods.find((x) => x.start <= date && date <= x.end) ?? null
     const day = new Date(`${date}T00:00:00Z`).getUTCDay()
@@ -370,10 +483,16 @@ export const mockApi: ApayApi = {
 
   async setPeriodStatus(periodId, status) {
     const p = findPeriod(periodId)
-    if (nextStatus[p.status] !== status && !(status === 'computed' && p.status === 'review')) {
+    const canRevert = (status === 'computed' && p.status === 'review') || (status === 'draft' && p.status === 'computed')
+    if (nextStatus[p.status] !== status && !canRevert) {
       throw new ApiError(`Cannot move payroll from ${p.status} to ${status}`)
     }
     p.status = status
+    if (status === 'draft') {
+      lines.set(p.id, [])
+      applyTotals(p, [])
+      p.computedAt = undefined
+    }
     if (status === 'approved') p.approvedBy = actor
     if (status === 'released') p.releasedAt = new Date().toISOString()
     log(
@@ -382,7 +501,7 @@ export const mockApi: ApayApi = {
         review: 'Submitted payroll for review',
         approved: 'Approved payroll',
         released: 'Released payroll',
-        draft: 'Reset payroll',
+        draft: 'Returned payroll to draft',
       }[status],
       p.label,
     )
@@ -544,6 +663,89 @@ export const mockApi: ApayApi = {
     else vessels.push(v)
     return wait(v)
   },
+  async getVesselDeletePreview(id) {
+    const v = vessels.find((x) => x.id === id)
+    if (!v) throw new ApiError('Vessel not found', 404)
+    const vCrew = crew.filter((c) => c.vesselId === id)
+    const aboard = vCrew
+      .filter((c) => c.aboard)
+      .map((c) => ({
+        stintId: c.id,
+        employeeId: c.employeeId,
+        employeeName: c.employeeName ?? '—',
+        employeeNo: c.employeeNo ?? '',
+        rank: c.rank,
+        embarkDate: c.embarkDate,
+      }))
+    const aboardIds = new Set(aboard.map((a) => a.employeeId))
+    const employeesInDepartment = db.employees
+      .filter((e) => e.department === v.name && e.status !== 'resigned')
+      .map((e) => ({ id: e.id, fullName: e.fullName, employeeNo: e.employeeNo, position: e.position, aboardThisVessel: aboardIds.has(e.id) }))
+    const vRot = rotations.filter((r) => r.vesselId === id)
+    return wait({
+      vessel: { id: v.id, name: v.name, status: v.status },
+      aboard,
+      employeesInDepartment,
+      pastStintsCount: vCrew.filter((c) => !c.aboard).length,
+      plannedRotationsCount: vRot.filter((r) => r.status === 'planned').length,
+      completedRotationsCount: vRot.filter((r) => r.status === 'completed').length,
+      cadetsCount: cadets.filter((c) => c.vesselId === id).length,
+    })
+  },
+  async deleteVessel(id, input) {
+    const idx = vessels.findIndex((x) => x.id === id)
+    if (idx < 0) throw new ApiError('Vessel not found', 404)
+    const v = vessels[idx]
+    const active = crew.filter((c) => c.vesselId === id && c.aboard)
+    const deptEmps = db.employees.filter((e) => e.department === v.name && e.status !== 'resigned')
+    let transferredCrew = 0
+    let disembarkedCrew = 0
+    let reassignedEmployees = 0
+    if (active.length > 0 || deptEmps.length > 0) {
+      if (input.crewAction === 'transfer') {
+        const target = vessels.find((x) => x.id === input.targetVesselId)
+        if (!target) throw new ApiError('Choose a target vessel', 400)
+        for (const s of active) {
+          s.vesselId = target.id
+          s.vesselName = target.name
+        }
+        transferredCrew = active.length
+        const affected = new Set([...active.map((s) => s.employeeId), ...deptEmps.map((e) => e.id)])
+        for (const e of db.employees) if (affected.has(e.id)) e.department = target.name
+        reassignedEmployees = affected.size
+      } else {
+        disembarkedCrew = active.length
+        if (deptEmps.length > 0) {
+          if (!input.fallbackDepartment) throw new ApiError('Choose a department to reassign employees to', 400)
+          for (const e of deptEmps) e.department = input.fallbackDepartment
+          reassignedEmployees = deptEmps.length
+        }
+      }
+    }
+    const removedPastStints = crew.filter((c) => c.vesselId === id && !c.aboard).length
+    for (let i = crew.length - 1; i >= 0; i--) if (crew[i].vesselId === id) crew.splice(i, 1)
+    const removedRotations = rotations.filter((r) => r.vesselId === id).length
+    for (let i = rotations.length - 1; i >= 0; i--) if (rotations[i].vesselId === id) rotations.splice(i, 1)
+    let detachedCadets = 0
+    for (const c of cadets) {
+      if (c.vesselId === id) {
+        c.vesselId = null
+        c.vesselName = undefined
+        detachedCadets++
+      }
+    }
+    vessels.splice(idx, 1)
+    return wait({
+      deleted: v.name,
+      crewAction: input.crewAction,
+      transferredCrew,
+      disembarkedCrew,
+      reassignedEmployees,
+      removedPastStints,
+      removedRotations,
+      detachedCadets,
+    })
+  },
   listCrew: (f = {}) => wait(crew.filter((c) => (!f.employeeId || c.employeeId === f.employeeId) && (!f.aboard || c.aboard))),
   async saveCrewStint(input) {
     const emp = db.employees.find((e) => e.id === input.employeeId)
@@ -561,6 +763,7 @@ export const mockApi: ApayApi = {
     const i = crew.findIndex((x) => x.id === s.id)
     if (i >= 0) crew.splice(i, 1, s)
     else crew.unshift(s)
+    if (s.aboard && emp && v) emp.department = v.name
     return wait(s)
   },
   async deleteCrewStint(id) {
@@ -870,6 +1073,68 @@ export const mockApi: ApayApi = {
   },
 
   listAudit: () => wait(db.audit, 200),
+
+  listTrainees: async (kind) => wait(trainees.filter((t) => !kind || t.kind === kind).map(traineeView).sort((a, b) => a.lastName.localeCompare(b.lastName))),
+  getTrainee: async (id) => wait(traineeView(findTrainee(id))),
+  async saveTrainee({ id, ...input }: TraineeInput) {
+    if (!input.firstName.trim() || !input.lastName.trim()) throw new ApiError('First and last name are required', 400)
+    if (!input.startDate) throw new ApiError('Start date is required', 400)
+    if (input.endDate && input.endDate < input.startDate) throw new ApiError('The end date can’t be before the start date', 400)
+    const clean: Omit<TraineeRow, 'id'> =
+      input.kind === 'apprentice' ? { ...input, school: '', course: '', coordinator: '', coordinatorContact: '' } : { ...input, trade: '', agreementNo: '' }
+    let t: TraineeRow
+    if (id) {
+      t = findTrainee(id)
+      Object.assign(t, clean)
+    } else trainees.push((t = { ...clean, id: `trn_${Date.now()}` }))
+    log(id ? 'Updated trainee' : 'Added trainee', `${t.firstName} ${t.lastName}`)
+    return wait(traineeView(t))
+  },
+  async deleteTrainee(id) {
+    const t = findTrainee(id)
+    trainees.splice(trainees.indexOf(t), 1)
+    traineeDays.delete(id)
+    log('Removed trainee', `${t.firstName} ${t.lastName}`)
+    return wait(undefined)
+  },
+  listTraineeAttendance: async (id) => (findTrainee(id), wait(traineeDays.get(id) ?? [])),
+  async saveTraineeAttendance(id, rows) {
+    const t = findTrainee(id)
+    const today = manilaToday()
+    const days = traineeDays.get(id) ?? []
+    for (const r of rows) {
+      if (r.date > today) throw new ApiError(`${r.date}: attendance can’t be entered for future days`, 400)
+      if (r.date < t.startDate) throw new ApiError(`${r.date}: before the trainee’s start date (${t.startDate})`, 400)
+      const p = r.status === 'present' ? { timeIn: r.timeIn, breakOut: r.breakOut, breakIn: r.breakIn, timeOut: r.timeOut } : { ...emptyPunches }
+      const err = punchError(p)
+      if (err) throw new ApiError(`${r.date}: ${err}`, 400)
+    }
+    let saved = 0
+    let cleared = 0
+    for (const r of rows) {
+      const p = r.status === 'present' ? { timeIn: r.timeIn, breakOut: r.breakOut, breakIn: r.breakIn, timeOut: r.timeOut } : { ...emptyPunches }
+      const i = days.findIndex((d) => d.date === r.date)
+      if (r.status === 'present' && !p.timeIn && !r.remarks) {
+        if (i >= 0) (days.splice(i, 1), cleared++)
+        continue
+      }
+      const day: TraineeDay = { id: i >= 0 ? days[i].id : `td_${Date.now()}_${r.date}`, date: r.date, status: r.status, ...p, minutes: renderedMinutes(p), remarks: r.remarks }
+      if (i >= 0) days[i] = day
+      else days.push(day)
+      saved++
+    }
+    traineeDays.set(id, days.sort((a, b) => a.date.localeCompare(b.date)))
+    log('Updated trainee attendance', `${t.firstName} ${t.lastName}`)
+    return wait({ saved, cleared })
+  },
+  async deleteTraineeDay(id, date) {
+    findTrainee(id)
+    const days = traineeDays.get(id) ?? []
+    const i = days.findIndex((d) => d.date === date)
+    if (i < 0) throw new ApiError('Attendance day not found', 404)
+    days.splice(i, 1)
+    return wait(undefined)
+  },
 }
 
 /** Demo stand-in for AZONE profile photos: two employees get a simple drawn portrait, everyone else shows initials. */
@@ -892,12 +1157,58 @@ const filingTitle: Record<FilingKind, string> = {
 const payslipLog: (PayslipEmail & { periodId: string })[] = []
 const payEntries: (PayEntry & { periodId: string })[] = []
 const vessels: Vessel[] = [
-  { id: 'v_1', name: 'MV Aznar Star', imoNo: '', type: 'roro', flag: 'Philippines', grossTonnage: 2400, homePort: 'Cebu', complement: 18, status: 'active', notes: '', aboard: 0 },
+  { id: 'v_1', name: 'Alexander 1', imoNo: '', type: 'roro', flag: 'Philippines', grossTonnage: 2400, homePort: 'Cebu', complement: 18, status: 'active', notes: '', aboard: 0 },
+  { id: 'v_2', name: 'Manoling 1', imoNo: '', type: 'roro', flag: 'Philippines', grossTonnage: 2400, homePort: 'Cebu', complement: 18, status: 'active', notes: '', aboard: 0 },
+  { id: 'v_3', name: 'Manoling 3 (LCT)', imoNo: '', type: 'cargo', flag: 'Philippines', grossTonnage: 1800, homePort: 'Cebu', complement: 14, status: 'active', notes: '', aboard: 0 },
+  { id: 'v_4', name: 'Manoling 5', imoNo: '', type: 'roro', flag: 'Philippines', grossTonnage: 2400, homePort: 'Cebu', complement: 18, status: 'active', notes: '', aboard: 0 },
+  { id: 'v_5', name: 'Manoling 6', imoNo: '', type: 'roro', flag: 'Philippines', grossTonnage: 2400, homePort: 'Cebu', complement: 18, status: 'active', notes: '', aboard: 0 },
+  { id: 'v_6', name: 'Manoling 7', imoNo: '', type: 'roro', flag: 'Philippines', grossTonnage: 2400, homePort: 'Cebu', complement: 18, status: 'active', notes: '', aboard: 0 },
 ]
 const crew: CrewStint[] = []
 const cadets: Cadet[] = []
 const rotations: CrewRotation[] = []
 const finalPays: FinalPay[] = []
+
+/* Trainees (demo): apprentices and OJT students with HR-entered attendance */
+type TraineeRow = Omit<Trainee, 'fullName' | 'daysPresent' | 'absences' | 'excused' | 'hours' | 'lastAttendance' | 'progress'>
+const traineeBase = { middleName: '', email: '', phone: '', endDate: null, status: 'ongoing' as const, trade: '', agreementNo: '', school: '', course: '', coordinator: '', coordinatorContact: '', requiredHours: null, remarks: '' }
+const trainees: TraineeRow[] = [
+  { ...traineeBase, id: 'trn_1', kind: 'apprentice', firstName: 'Ramon', lastName: 'Villanueva', department: 'Engineering', supervisor: 'Chief Engineer', startDate: shiftDay(manilaToday(), -45), endDate: shiftDay(manilaToday(), 135), trade: 'Shielded Metal Arc Welding NC II', agreementNo: 'TESDA-AP-2026-0142', requiredHours: 960 },
+  { ...traineeBase, id: 'trn_2', kind: 'ojt', firstName: 'Kristine', lastName: 'Dela Cruz', department: 'Human Resources', supervisor: 'HR Manager', startDate: shiftDay(manilaToday(), -20), endDate: shiftDay(manilaToday(), 40), school: 'University of San Carlos', course: 'BS Psychology – 4th year', coordinator: 'Prof. Lim', coordinatorContact: 'ojt@usc.edu.ph', requiredHours: 486 },
+  { ...traineeBase, id: 'trn_3', kind: 'ojt', firstName: 'Paolo', lastName: 'Gomez', department: 'IT', supervisor: 'IT Lead', startDate: shiftDay(manilaToday(), -90), endDate: shiftDay(manilaToday(), -5), status: 'completed', school: 'Cebu Institute of Technology', course: 'BS Information Technology', requiredHours: 300 },
+]
+const traineeDays = new Map<string, TraineeDay[]>()
+for (const t of trainees.filter((x) => x.status === 'ongoing')) {
+  const days: TraineeDay[] = []
+  for (let i = 1; i <= 10; i++) {
+    const date = shiftDay(manilaToday(), -i)
+    const dow = new Date(`${date}T00:00:00Z`).getUTCDay()
+    if (dow === 0 || dow === 6 || date < t.startDate) continue
+    const p = i === 4 ? { ...emptyPunches } : { timeIn: '08:00', breakOut: '12:00', breakIn: '13:00', timeOut: '17:00' }
+    days.push({ id: `td_${t.id}_${i}`, date, status: i === 4 ? 'absent' : 'present', ...p, minutes: renderedMinutes(p), remarks: i === 4 ? 'Sick' : '' })
+  }
+  traineeDays.set(t.id, days.sort((a, b) => a.date.localeCompare(b.date)))
+}
+function traineeView(t: TraineeRow): Trainee {
+  const days = traineeDays.get(t.id) ?? []
+  const minutes = days.reduce((n, d) => n + d.minutes, 0)
+  const hours = Math.round((minutes / 60) * 100) / 100
+  return {
+    ...t,
+    fullName: [t.firstName, t.middleName, t.lastName].filter(Boolean).join(' '),
+    daysPresent: days.filter((d) => d.status === 'present').length,
+    absences: days.filter((d) => d.status === 'absent').length,
+    excused: days.filter((d) => d.status === 'excused').length,
+    hours,
+    lastAttendance: days.at(-1)?.date ?? null,
+    progress: t.requiredHours ? Math.min(100, Math.round((hours / t.requiredHours) * 100)) : null,
+  }
+}
+function findTrainee(id: string) {
+  const t = trainees.find((x) => x.id === id)
+  if (!t) throw new ApiError('Trainee not found', 404)
+  return t
+}
 
 /** Demo AZONE requests (in the real app employees file these under AZONE → Requests). */
 const demoRequests: AzoneRequest[] = (

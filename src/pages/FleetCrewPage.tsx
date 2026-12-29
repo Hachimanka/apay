@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Anchor, CalendarClock, GraduationCap, History, Pencil, Plus, Ship, UserMinus, UserPlus, Users, type LucideIcon } from 'lucide-react'
+import { Anchor, CalendarClock, GraduationCap, History, Pencil, Plus, Ship, Trash2, UserMinus, UserPlus, Users, type LucideIcon } from 'lucide-react'
 import { EmptyState, Skeleton } from '@/components/ui/Misc'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -12,7 +12,7 @@ import { useAuth } from '@/store/auth'
 import { can } from '@/lib/permissions'
 import { cn } from '@/lib/cn'
 import { formatDate } from '@/lib/format'
-import { CadetDialog, CompleteRotationDialog, DisembarkDialog, RotationDialog, StintDialog, VesselDialog } from '@/features/crew/CrewDialogs'
+import { CadetDialog, CompleteRotationDialog, DeleteVesselDialog, DisembarkDialog, RotationDialog, StintDialog, VesselDialog } from '@/features/crew/CrewDialogs'
 import {
   cadetStageMeta,
   courseLabels,
@@ -37,6 +37,7 @@ type TabId = (typeof tabs)[number]['id']
 
 type Modal =
   | { kind: 'vessel'; vessel: Vessel | 'new' }
+  | { kind: 'deleteVessel'; vessel: Vessel }
   | { kind: 'stint'; stint?: CrewStint; vesselId?: string }
   | { kind: 'disembark'; stint: CrewStint }
   | { kind: 'rotation'; rotation?: CrewRotation; relieve?: CrewStint }
@@ -133,7 +134,8 @@ export function FleetCrewPage() {
       {tab === 'history' && <HistoryTab canEdit={canEdit} setModal={setModal} />}
       {tab === 'cadets' && <CadetsTab canEdit={canEdit} setModal={setModal} />}
 
-      {modal?.kind === 'vessel' && <VesselDialog vessel={modal.vessel} onClose={close} />}
+      {modal?.kind === 'vessel' && <VesselDialog vessel={modal.vessel} onClose={close} onDelete={(v) => setModal({ kind: 'deleteVessel', vessel: v })} />}
+      {modal?.kind === 'deleteVessel' && <DeleteVesselDialog vessel={modal.vessel} onClose={close} />}
       {modal?.kind === 'stint' && <StintDialog stint={modal.stint} vesselId={modal.vesselId} onClose={close} />}
       {modal?.kind === 'disembark' && <DisembarkDialog stint={modal.stint} onClose={close} />}
       {modal?.kind === 'rotation' && <RotationDialog rotation={modal.rotation} relieve={modal.relieve} onClose={close} />}
@@ -474,12 +476,21 @@ function VesselsTab({ canEdit, setModal }: TabProps) {
               )}
             </p>
             {canEdit && (
-              <div className="mt-3 flex gap-1.5 border-t border-line pt-3">
+              <div className="mt-3 flex items-center gap-1.5 border-t border-line pt-3">
                 <Button size="sm" variant="soft" className="h-7 px-2.5 text-xs" onClick={() => setModal({ kind: 'stint', vesselId: v.id })}>
                   <UserPlus className="size-3.5" /> Embark
                 </Button>
                 <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setModal({ kind: 'vessel', vessel: v })}>
                   <Pencil className="size-3.5" /> Edit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto h-7 px-2 text-xs text-danger hover:bg-danger-50 hover:text-danger"
+                  onClick={() => setModal({ kind: 'deleteVessel', vessel: v })}
+                  aria-label={`Delete ${v.name}`}
+                >
+                  <Trash2 className="size-3.5" /> Delete
                 </Button>
               </div>
             )}

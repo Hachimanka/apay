@@ -24,6 +24,7 @@ import { Field, Input } from '@/components/ui/Field'
 import { EmptyState, Skeleton } from '@/components/ui/Misc'
 import { Pagination } from '@/components/ui/Pagination'
 import { AccessRights } from '@/features/settings/AccessRights'
+import { CompanyProfile } from '@/features/settings/CompanyProfile'
 import { HolidayCalendar } from '@/features/settings/HolidayCalendar'
 import { BackupCard, DevicesCard, GeofenceCard, PrivacyCard } from '@/features/settings/PlatformSettings'
 import { ShiftCodes } from '@/features/settings/ShiftCodes'
@@ -33,9 +34,10 @@ import { useAudit, useSaveSettings, useSettings } from '@/services/queries'
 import type { PayrollSettings } from '@/services/types'
 import { useAuth } from '@/store/auth'
 
-type SettingsTab = 'payroll' | 'holidays' | 'access' | 'security' | 'audit'
+type SettingsTab = 'company' | 'payroll' | 'holidays' | 'access' | 'security' | 'audit'
 
 const TABS: { key: SettingsTab; label: string; icon: typeof SlidersHorizontal }[] = [
+  { key: 'company', label: 'Companies', icon: Building2 },
   { key: 'payroll', label: 'Payroll & Shifts', icon: SlidersHorizontal },
   { key: 'holidays', label: 'Holidays', icon: CalendarDays },
   { key: 'access', label: 'Access & Roles', icon: KeyRound },
@@ -126,7 +128,7 @@ export function SettingsPage() {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-muted">Company identity, tardiness rounding, and payslip release automations.</p>
+                  <p className="text-xs text-muted">Shared by all companies: tardiness rounding and payslip release automations.</p>
                 </div>
               </div>
             </div>
@@ -161,9 +163,13 @@ export function SettingsPage() {
                       <div className="px-3.5 py-2.5">
                         <p className="text-[10px] font-bold tracking-wider text-muted uppercase">2nd cut-off</p>
                         <p className="mt-0.5 text-xs font-extrabold text-navy tabular-nums">
-                          Day {data.secondCutoff.start}–end
+                          {data.secondCutoff.payDay === 'last'
+                            ? `Day ${data.secondCutoff.start}–end`
+                            : `Days ${data.secondCutoff.start}–${data.secondCutoff.end}`}
                         </p>
-                        <p className="text-[11px] text-muted">Paid on the last day</p>
+                        <p className="text-[11px] text-muted">
+                          {data.secondCutoff.payDay === 'last' ? 'Paid on the last day' : `Paid on the ${data.secondCutoff.payDay}th`}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -171,7 +177,7 @@ export function SettingsPage() {
                   {/* Editable Company & Tardiness Rules */}
                   <div className="grid gap-3.5 sm:grid-cols-12">
                     <div className="sm:col-span-6">
-                      <Field label="Company name">
+                      <Field label="Group name (all companies)">
                         <div className="relative">
                           <Building2 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
                           <Input className="pl-9" disabled={!canManage} {...register('companyName')} />
@@ -223,7 +229,7 @@ export function SettingsPage() {
                       onChange={(checked) => setValue('emailPayslips', checked, { shouldDirty: true })}
                     />
                     <SwitchRow
-                      title="Auto-include 13th month pay in Dec 16–31 cut-off"
+                      title="Auto-include 13th month pay in Dec 11–25 cut-off"
                       description="Automatically calculates and attaches pro-rated 13th month pay to the final December payroll."
                       checked={Boolean(values.thirteenthMonthAuto)}
                       disabled={!canManage}
@@ -266,6 +272,8 @@ export function SettingsPage() {
       )}
 
       {/* Tab 2: Holiday Calendar */}
+      {tab === 'company' && <CompanyProfile canManage={canManage} />}
+
       {tab === 'holidays' && <HolidayCalendar canManage={canManage} />}
 
       {/* Tab 3: Access Rights & Staff Accounts */}

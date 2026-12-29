@@ -15,8 +15,9 @@ import type { EmployeeProfile } from '@/services/types'
 import { dailyRate, hourlyRate } from '@/lib/payroll'
 import { formatDate, formatPeso } from '@/lib/format'
 import { cn } from '@/lib/cn'
+import { useCompany } from '@/store/company'
+import { DepartmentOptions } from './DepartmentOptions'
 import {
-  departments,
   employeeEditSchema,
   employmentTypes,
   parseSkills,
@@ -55,6 +56,7 @@ const COMP_FIELDS: (keyof EmployeeEditValues)[] = ['monthlyBasic', 'payBasis', '
 
 /** Edit an existing employee's master data and HRIS profile. (New employees are added on their own page, which also creates the AZONE account.) */
 export function EmployeeDialog({ employee, onClose }: { employee: EmployeeProfile; onClose: () => void }) {
+  const company = useCompany((s) => s.company)
   const save = useSaveEmployee()
   const [section, setSection] = useState<SectionTab>('all')
   const {
@@ -271,9 +273,7 @@ export function EmployeeDialog({ employee, onClose }: { employee: EmployeeProfil
                     </Field>
                     <Field label="Department">
                       <Select {...register('department')}>
-                        {[...new Set([...departments, employee.department])].map((d) => (
-                          <option key={d}>{d}</option>
-                        ))}
+                        <DepartmentOptions company={company} current={employee.department} />
                       </Select>
                     </Field>
                     <Field label="Job level / rank" error={errors.level?.message}>
@@ -411,7 +411,7 @@ function SectionTabButton({
       className={cn(
         'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition',
         active
-          ? 'bg-primary text-white shadow-[0_6px_14px_-6px_rgb(21_87_224/0.6)]'
+          ? 'bg-primary text-white shadow-[0_6px_14px_-6px_color-mix(in_srgb,var(--color-primary)_60%,transparent)]'
           : 'bg-bg text-ink hover:bg-primary-50 hover:text-primary',
       )}
     >

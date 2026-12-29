@@ -20,6 +20,7 @@ export function formatTime(iso: string | null) {
 export function formatPeriod(start: string, end: string) {
   const s = parseISO(start)
   const e = parseISO(end)
+  if (s.getFullYear() !== e.getFullYear()) return `${format(s, 'MMM d, yyyy')} – ${format(e, 'MMM d, yyyy')}`
   return s.getMonth() === e.getMonth() ? `${format(s, 'MMMM d')} – ${format(e, 'd, yyyy')}` : `${format(s, 'MMM d')} – ${format(e, 'MMM d, yyyy')}`
 }
 

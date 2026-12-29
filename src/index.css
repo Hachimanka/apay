@@ -96,6 +96,191 @@
   --shadow-float: 0 30px 80px -20px rgb(0 0 0 / 0.6);
 }
 
+/*
+ * Dynamic company themes (see lib/companies.ts). APAY works inside one company at a time;
+ * <html data-company-theme="…"> swaps the primary and brand tokens so every button, link, active menu item,
+ * chart and loader take the company's theme. 'blue' keeps the default Aznar blue. Status colors never change.
+ */
+:root[data-company-theme='emerald']:not(.dark),
+:root[data-company='EBASCO']:not(.dark):not([data-company-theme]) {
+  --color-primary: #059669;
+  --color-primary-600: #047857;
+  --color-primary-700: #065f46;
+  --color-primary-400: #34d399;
+  --color-primary-200: #a7f3d0;
+  --color-primary-100: #d1fae5;
+  --color-primary-50: #ecfdf5;
+  --color-brand: #065f46;
+  --color-brand-700: #064e3b;
+  --shadow-card: 0 1px 2px rgb(15 27 61 / 0.04), 0 4px 16px -4px rgb(5 150 105 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(15 27 61 / 0.04), 0 18px 40px -12px rgb(5 150 105 / 0.3);
+}
+:root.dark[data-company-theme='emerald'],
+:root.dark[data-company='EBASCO']:not([data-company-theme]) {
+  --color-primary: #10b981;
+  --color-primary-600: #059669;
+  --color-primary-700: #047857;
+  --color-primary-400: #6ee7b7;
+  --color-primary-200: #1f5a45;
+  --color-primary-100: #143d30;
+  --color-primary-50: #0d2a22;
+  --color-brand: #34d399;
+  --color-brand-700: #6ee7b7;
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(16 185 129 / 0.35);
+}
+:root[data-company-theme='orange']:not(.dark),
+:root[data-company='TSTI']:not(.dark):not([data-company-theme]) {
+  --color-primary: #c2410c;
+  --color-primary-600: #9a3412;
+  --color-primary-700: #7c2d12;
+  --color-primary-400: #f97316;
+  --color-primary-200: #fed7aa;
+  --color-primary-100: #ffedd5;
+  --color-primary-50: #fff7ed;
+  --color-brand: #9a3412;
+  --color-brand-700: #7c2d12;
+  --shadow-card: 0 1px 2px rgb(15 27 61 / 0.04), 0 4px 16px -4px rgb(194 65 12 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(15 27 61 / 0.04), 0 18px 40px -12px rgb(194 65 12 / 0.3);
+}
+:root.dark[data-company-theme='orange'],
+:root.dark[data-company='TSTI']:not([data-company-theme]) {
+  --color-primary: #f97316;
+  --color-primary-600: #ea580c;
+  --color-primary-700: #c2410c;
+  --color-primary-400: #fdba74;
+  --color-primary-200: #5a2a12;
+  --color-primary-100: #3d1d0d;
+  --color-primary-50: #2a1509;
+  --color-brand: #fb923c;
+  --color-brand-700: #fdba74;
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(249 115 22 / 0.35);
+}
+:root[data-company-theme='violet']:not(.dark) {
+  --color-primary: #7c3aed;
+  --color-primary-600: #6d28d9;
+  --color-primary-700: #5b21b6;
+  --color-primary-400: #a78bfa;
+  --color-primary-200: #ddd6fe;
+  --color-primary-100: #ede9fe;
+  --color-primary-50: #f5f3ff;
+  --color-brand: #5b21b6;
+  --color-brand-700: #4c1d95;
+  --shadow-card: 0 1px 2px rgb(15 27 61 / 0.04), 0 4px 16px -4px rgb(124 58 237 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(15 27 61 / 0.04), 0 18px 40px -12px rgb(124 58 237 / 0.3);
+}
+:root.dark[data-company-theme='violet'] {
+  --color-primary: #8b5cf6;
+  --color-primary-600: #7c3aed;
+  --color-primary-700: #6d28d9;
+  --color-primary-400: #c4b5fd;
+  --color-primary-200: #4c1d95;
+  --color-primary-100: #341668;
+  --color-primary-50: #231047;
+  --color-brand: #a78bfa;
+  --color-brand-700: #c4b5fd;
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(139 92 246 / 0.35);
+}
+:root[data-company-theme='rose']:not(.dark) {
+  --color-primary: #e11d48;
+  --color-primary-600: #be123c;
+  --color-primary-700: #9f1239;
+  --color-primary-400: #fb7185;
+  --color-primary-200: #fecdd3;
+  --color-primary-100: #ffe4e6;
+  --color-primary-50: #fff1f2;
+  --color-brand: #9f1239;
+  --color-brand-700: #881337;
+  --shadow-card: 0 1px 2px rgb(15 27 61 / 0.04), 0 4px 16px -4px rgb(225 29 72 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(15 27 61 / 0.04), 0 18px 40px -12px rgb(225 29 72 / 0.3);
+}
+:root.dark[data-company-theme='rose'] {
+  --color-primary: #f43f5e;
+  --color-primary-600: #e11d48;
+  --color-primary-700: #be123c;
+  --color-primary-400: #fda4af;
+  --color-primary-200: #6b1428;
+  --color-primary-100: #4c0d1d;
+  --color-primary-50: #330a14;
+  --color-brand: #fb7185;
+  --color-brand-700: #fda4af;
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(244 63 94 / 0.35);
+}
+:root[data-company-theme='teal']:not(.dark) {
+  --color-primary: #0d9488;
+  --color-primary-600: #0f766e;
+  --color-primary-700: #115e59;
+  --color-primary-400: #2dd4bf;
+  --color-primary-200: #99f6e4;
+  --color-primary-100: #ccfbf1;
+  --color-primary-50: #f0fdfa;
+  --color-brand: #115e59;
+  --color-brand-700: #134e4a;
+  --shadow-card: 0 1px 2px rgb(15 27 61 / 0.04), 0 4px 16px -4px rgb(13 148 136 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(15 27 61 / 0.04), 0 18px 40px -12px rgb(13 148 136 / 0.3);
+}
+:root.dark[data-company-theme='teal'] {
+  --color-primary: #14b8a6;
+  --color-primary-600: #0d9488;
+  --color-primary-700: #0f766e;
+  --color-primary-400: #5eead4;
+  --color-primary-200: #134e4a;
+  --color-primary-100: #0f3d3a;
+  --color-primary-50: #0a2927;
+  --color-brand: #2dd4bf;
+  --color-brand-700: #5eead4;
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(20 184 166 / 0.35);
+}
+:root[data-company-theme='amber']:not(.dark) {
+  --color-primary: #b45309;
+  --color-primary-600: #92400e;
+  --color-primary-700: #78350f;
+  --color-primary-400: #f59e0b;
+  --color-primary-200: #fde68a;
+  --color-primary-100: #fef3c7;
+  --color-primary-50: #fffbeb;
+  --color-brand: #92400e;
+  --color-brand-700: #78350f;
+  --shadow-card: 0 1px 2px rgb(15 27 61 / 0.04), 0 4px 16px -4px rgb(180 83 9 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(15 27 61 / 0.04), 0 18px 40px -12px rgb(180 83 9 / 0.3);
+}
+:root.dark[data-company-theme='amber'] {
+  --color-primary: #f59e0b;
+  --color-primary-600: #d97706;
+  --color-primary-700: #b45309;
+  --color-primary-400: #fcd34d;
+  --color-primary-200: #5c3a0a;
+  --color-primary-100: #3d2607;
+  --color-primary-50: #291a05;
+  --color-brand: #fbbf24;
+  --color-brand-700: #fcd34d;
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(245 158 11 / 0.35);
+}
+:root[data-company-theme='indigo']:not(.dark) {
+  --color-primary: #4f46e5;
+  --color-primary-600: #4338ca;
+  --color-primary-700: #3730a3;
+  --color-primary-400: #818cf8;
+  --color-primary-200: #c7d2fe;
+  --color-primary-100: #e0e7ff;
+  --color-primary-50: #eef2ff;
+  --color-brand: #3730a3;
+  --color-brand-700: #312e81;
+  --shadow-card: 0 1px 2px rgb(15 27 61 / 0.04), 0 4px 16px -4px rgb(79 70 229 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(15 27 61 / 0.04), 0 18px 40px -12px rgb(79 70 229 / 0.3);
+}
+:root.dark[data-company-theme='indigo'] {
+  --color-primary: #6366f1;
+  --color-primary-600: #4f46e5;
+  --color-primary-700: #4338ca;
+  --color-primary-400: #a5b4fc;
+  --color-primary-200: #312e81;
+  --color-primary-100: #252263;
+  --color-primary-50: #1a1847;
+  --color-brand: #818cf8;
+  --color-brand-700: #a5b4fc;
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(99 102 241 / 0.35);
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;

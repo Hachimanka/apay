@@ -73,7 +73,7 @@ export function SpecialPayPage() {
           <p className="text-[11px] font-bold tracking-[0.14em] text-muted uppercase">Payroll</p>
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-navy sm:text-[26px]">13th Month & Final Pay</h1>
           <p className="mt-0.5 text-xs text-muted sm:text-[13px]">
-            Accrued 13th-month pay (auto-paid with Dec 16–31 payroll) and separation clearance final pay.
+            Accrued 13th-month pay (auto-paid with Dec 11–25 payroll) and separation clearance final pay.
           </p>
         </div>
 

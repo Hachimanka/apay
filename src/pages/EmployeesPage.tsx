@@ -14,7 +14,7 @@ export function EmployeesPage() {
   const navigate = useNavigate()
 
   return (
-    <div className="space-y-3.5">
+    <div className="flex flex-1 flex-col gap-3.5">
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="text-[10.5px] font-bold tracking-wider text-muted uppercase">People</p>

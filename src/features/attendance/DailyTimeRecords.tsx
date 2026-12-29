@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'motion/react'
 import {
   AlertTriangle,
@@ -433,7 +433,13 @@ export function DailyTimeRecords({ picked, onPick }: { picked: string[]; onPick:
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Avatar name={r.name} className="size-7.5 shrink-0 text-[10.5px]" />
                         <div className="min-w-0">
-                          <span className="block truncate font-semibold text-navy">{r.name}</span>
+                          <Link
+                            to={`/app/attendance/employee/${r.employeeId}?month=${date.slice(0, 7)}`}
+                            title="Open 1-month attendance calendar & DTR"
+                            className="block truncate font-semibold text-navy transition hover:text-primary hover:underline"
+                          >
+                            {r.name}
+                          </Link>
                           <span className="flex items-center gap-1 text-[10.5px] text-muted">
                             <span className="truncate">{r.employeeNo}</span>
                             {r.source && <span>· {sourceLabel[r.source]}</span>}
@@ -558,7 +564,12 @@ export function DailyTimeRecords({ picked, onPick }: { picked: string[]; onPick:
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Avatar name={r.name} className="size-8 shrink-0 text-[11px]" />
                         <div className="min-w-0">
-                          <p className="truncate text-[13px] font-bold text-navy">{r.name}</p>
+                          <Link
+                            to={`/app/attendance/employee/${r.employeeId}?month=${date.slice(0, 7)}`}
+                            className="block truncate text-[13px] font-bold text-navy hover:text-primary hover:underline"
+                          >
+                            {r.name}
+                          </Link>
                           <p className="truncate text-[11px] text-muted">
                             {r.employeeNo} · {r.department}
                           </p>

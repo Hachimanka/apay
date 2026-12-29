@@ -1,4 +1,5 @@
 import { useAuth } from '@/store/auth'
+import { useCompany } from '@/store/company'
 import type { ApayApi, Session } from './types'
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
@@ -14,16 +15,21 @@ export class ApiError extends Error {
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = useAuth.getState().session?.token
+  const company = useCompany.getState().company
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      // The company APAY is working in; the API checks the account may open it
+      ...(company ? { 'X-Company': company } : {}),
       ...init.headers,
     },
   })
   if (res.status === 401) useAuth.getState().logout()
+  // No company chosen (or it's no longer granted): back to the picker
+  if (res.status === 428) useCompany.getState().clear()
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     throw new ApiError(body.message ?? res.statusText, res.status)
@@ -58,6 +64,7 @@ export const httpApi: ApayApi = {
   saveAttendance: (id, source, rows) => request(`/apay/periods/${id}/attendance`, { method: 'PUT', body: json({ source, rows }) }),
   resetAttendance: (id, employeeId) => request(`/apay/periods/${id}/attendance/${employeeId}`, { method: 'DELETE' }),
   getDailyAttendance: (date) => request(`/apay/attendance/daily?date=${date}`),
+  getEmployeeMonthlyAttendance: (employeeId, month) => request(`/apay/employees/${employeeId}/attendance?month=${month}`),
   saveTimeRecords: (source, rows) => request('/apay/attendance/daily', { method: 'PUT', body: json({ source, rows }) }),
   getPayrollLines: (id) => request(`/apay/periods/${id}/lines`),
   computePayroll: (id) => request(`/apay/periods/${id}/compute`, { method: 'POST' }),
@@ -95,6 +102,8 @@ export const httpApi: ApayApi = {
   listVessels: () => request('/apay/vessels'),
   saveVessel: ({ id, ...input }) =>
     id ? request(`/apay/vessels/${id}`, { method: 'PUT', body: json(input) }) : request('/apay/vessels', { method: 'POST', body: json(input) }),
+  getVesselDeletePreview: (id) => request(`/apay/vessels/${id}/delete-preview`),
+  deleteVessel: (id, input) => request(`/apay/vessels/${id}`, { method: 'DELETE', body: json(input) }),
   listCrew: (f = {}) => {
     const q = new URLSearchParams()
     if (f.employeeId) q.set('employeeId', f.employeeId)
@@ -156,4 +165,13 @@ export const httpApi: ApayApi = {
   saveSettings: (input) => request('/apay/settings', { method: 'PUT', body: json(input) }),
 
   listAudit: () => request('/apay/audit'),
+
+  listTrainees: (kind) => request(`/apay/trainees${kind ? `?kind=${kind}` : ''}`),
+  getTrainee: (id) => request(`/apay/trainees/${id}`),
+  saveTrainee: ({ id, ...input }) =>
+    id ? request(`/apay/trainees/${id}`, { method: 'PUT', body: json(input) }) : request('/apay/trainees', { method: 'POST', body: json(input) }),
+  deleteTrainee: (id) => request(`/apay/trainees/${id}`, { method: 'DELETE' }),
+  listTraineeAttendance: (id) => request(`/apay/trainees/${id}/attendance`),
+  saveTraineeAttendance: (id, rows) => request(`/apay/trainees/${id}/attendance`, { method: 'PUT', body: json({ rows }) }),
+  deleteTraineeDay: (id, date) => request(`/apay/trainees/${id}/attendance/${date}`, { method: 'DELETE' }),
 }

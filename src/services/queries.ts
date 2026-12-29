@@ -17,6 +17,7 @@ import type {
 
   CrewRotationInput,
   CrewRotationStatus,
+  DeleteVesselInput,
   DisembarkInput,
   VesselInput,
   SeparationReason,
@@ -26,6 +27,8 @@ import type {
   TimeRecordInput,
   PayrollSettings,
   PeriodStatus,
+  TraineeDayInput,
+  TraineeInput,
 } from './types'
 
 export const keys = {
@@ -43,6 +46,7 @@ export const keys = {
   settings: ['settings'] as const,
   audit: ['audit'] as const,
   daily: (date: string) => ['daily', date] as const,
+  employeeMonthlyAttendance: (employeeId: string, month: string) => ['employee-attendance', employeeId, month] as const,
   loans: (employeeId?: string) => ['loans', employeeId ?? 'all'] as const,
   payslipEmails: (periodId: string) => ['periods', periodId, 'payslip-emails'] as const,
 }
@@ -67,8 +71,8 @@ function useInvalidate() {
 
 export function useSaveEmployee() {
   const invalidate = useInvalidate()
-  // keys.employees also covers each employee's profile and 201 records (an update may log a movement entry)
-  return useMutation({ mutationFn: (input: EmployeeInput & { id: string }) => api.saveEmployee(input), onSuccess: () => invalidate(keys.employees) })
+  // keys.employees also covers each employee's profile and 201 records (an update may log a movement entry or sync vessel crew)
+  return useMutation({ mutationFn: (input: EmployeeInput & { id: string }) => api.saveEmployee(input), onSuccess: () => invalidate(keys.employees, ['crew'], ['vessels']) })
 }
 
 export const useEmployeeRecords = (employeeId: string) =>
@@ -205,19 +209,26 @@ export function useResetAttendance() {
 export const useDailyAttendance = (date: string) =>
   useQuery({ queryKey: keys.daily(date), queryFn: () => api.getDailyAttendance(date), enabled: !!date })
 
+export const useEmployeeMonthlyAttendance = (employeeId: string, month: string) =>
+  useQuery({
+    queryKey: keys.employeeMonthlyAttendance(employeeId, month),
+    queryFn: () => api.getEmployeeMonthlyAttendance(employeeId, month),
+    enabled: !!employeeId && !!month,
+  })
+
 /** Daily punches feed the cut-off totals and can reset a computed payroll, so refresh periods too. */
 export function useSaveTimeRecords() {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: ({ source, rows }: { source: 'manual' | 'upload'; rows: TimeRecordInput[] }) => api.saveTimeRecords(source, rows),
-    onSuccess: () => invalidate(['daily'], keys.periods),
+    onSuccess: () => invalidate(['daily'], ['employee-attendance'], keys.periods),
   })
 }
 
 /** Adds an employee and their AZONE login together. */
 export function useCreateEmployee() {
   const invalidate = useInvalidate()
-  return useMutation({ mutationFn: (input: EmployeeInput) => api.createEmployee(input), onSuccess: () => invalidate(keys.employees) })
+  return useMutation({ mutationFn: (input: EmployeeInput) => api.createEmployee(input), onSuccess: () => invalidate(keys.employees, ['crew'], ['vessels']) })
 }
 
 /** An employee's AZONE photo. Keyed by its version, so a new photo is fetched once and then served from cache. */
@@ -295,6 +306,8 @@ export const useThirteenthMonth = (year: string) => useQuery({ queryKey: ['thirt
 /* ------------------------------ Phase 5: shipping ------------------------------ */
 
 export const useVessels = () => useQuery({ queryKey: ['vessels'], queryFn: api.listVessels })
+export const useVesselDeletePreview = (vesselId: string | undefined) =>
+  useQuery({ queryKey: ['vessels', vesselId, 'delete-preview'], queryFn: () => api.getVesselDeletePreview(vesselId!), enabled: !!vesselId })
 export const useCrew = (filter: { employeeId?: string; aboard?: boolean } = {}) => useQuery({ queryKey: ['crew', filter], queryFn: () => api.listCrew(filter) })
 export const useRotations = (status: CrewRotationStatus | 'all' = 'planned') =>
   useQuery({ queryKey: ['rotations', status], queryFn: () => api.listRotations(status) })
@@ -303,16 +316,20 @@ export const useLicenses = (days = 90) => useQuery({ queryKey: ['licenses', days
 
 export function useShippingMutations() {
   const invalidate = useInvalidate()
-  const crewDone = () => invalidate(['crew'], ['vessels'], ['reports'])
+  const crewDone = () => invalidate(['crew'], ['vessels'], ['reports'], keys.employees)
   return {
-    saveVessel: useMutation({ mutationFn: (v: VesselInput) => api.saveVessel(v), onSuccess: () => invalidate(['vessels']) }),
+    saveVessel: useMutation({ mutationFn: (v: VesselInput) => api.saveVessel(v), onSuccess: () => invalidate(['vessels'], keys.employees) }),
+    deleteVessel: useMutation({
+      mutationFn: ({ id, input }: { id: string; input: DeleteVesselInput }) => api.deleteVessel(id, input),
+      onSuccess: () => invalidate(['vessels'], ['crew'], ['rotations'], ['cadets'], ['reports'], keys.employees),
+    }),
     saveStint: useMutation({ mutationFn: (s: CrewStintInput) => api.saveCrewStint(s), onSuccess: crewDone }),
     deleteStint: useMutation({ mutationFn: (id: string) => api.deleteCrewStint(id), onSuccess: crewDone }),
     disembark: useMutation({ mutationFn: ({ id, input }: { id: string; input: DisembarkInput }) => api.disembark(id, input), onSuccess: crewDone }),
     saveRotation: useMutation({ mutationFn: (r: CrewRotationInput) => api.saveRotation(r), onSuccess: () => invalidate(['rotations']) }),
     completeRotation: useMutation({
       mutationFn: ({ id, input }: { id: string; input?: { date?: string; port?: string } }) => api.completeRotation(id, input),
-      onSuccess: () => invalidate(['rotations'], ['crew'], ['vessels'], ['reports']),
+      onSuccess: () => invalidate(['rotations'], ['crew'], ['vessels'], ['reports'], keys.employees),
     }),
     cancelRotation: useMutation({ mutationFn: (id: string) => api.cancelRotation(id), onSuccess: () => invalidate(['rotations']) }),
     deleteRotation: useMutation({ mutationFn: (id: string) => api.deleteRotation(id), onSuccess: () => invalidate(['rotations']) }),
@@ -357,4 +374,22 @@ export function useSendPayslipEmails() {
     mutationFn: ({ periodId, employeeIds }: { periodId: string; employeeIds?: string[] }) => api.sendPayslipEmails(periodId, employeeIds),
     onSuccess: (_, v) => invalidate(keys.payslipEmails(v.periodId)),
   })
+}
+
+/* --------------------------------- Trainees --------------------------------- */
+
+export const useTrainees = () => useQuery({ queryKey: ['trainees'], queryFn: () => api.listTrainees() })
+export const useTrainee = (id: string) => useQuery({ queryKey: ['trainees', id], queryFn: () => api.getTrainee(id), enabled: !!id })
+export const useTraineeAttendance = (id: string) =>
+  useQuery({ queryKey: ['trainees', id, 'attendance'], queryFn: () => api.listTraineeAttendance(id), enabled: !!id })
+
+export function useTraineeMutations() {
+  const invalidate = useInvalidate()
+  const done = () => invalidate(['trainees'])
+  return {
+    save: useMutation({ mutationFn: (t: TraineeInput) => api.saveTrainee(t), onSuccess: done }),
+    remove: useMutation({ mutationFn: (id: string) => api.deleteTrainee(id), onSuccess: done }),
+    saveDays: useMutation({ mutationFn: ({ id, rows }: { id: string; rows: TraineeDayInput[] }) => api.saveTraineeAttendance(id, rows), onSuccess: done }),
+    removeDay: useMutation({ mutationFn: ({ id, date }: { id: string; date: string }) => api.deleteTraineeDay(id, date), onSuccess: done }),
+  }
 }
